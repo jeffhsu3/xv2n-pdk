@@ -1,0 +1,67 @@
+{
+ "w13_elvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w13_elvt"
+  ],
+  "VG.ACT.1": [
+   "gt2_6t_decapcc_w13_elvt"
+  ]
+ },
+ "w13_hvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w13_hvt"
+  ],
+  "VG.ACT.1": [
+   "gt2_6t_decapcc_w13_hvt"
+  ]
+ },
+ "w13_lvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w13_lvt"
+  ],
+  "VG.ACT.1": [
+   "gt2_6t_decapcc_w13_lvt"
+  ]
+ },
+ "w13_svt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w13_svt"
+  ],
+  "VG.ACT.1": [
+   "gt2_6t_decapcc_w13_svt"
+  ]
+ },
+ "w13_ulvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w13_ulvt"
+  ],
+  "VG.ACT.1": [
+   "gt2_6t_decapcc_w13_ulvt"
+  ]
+ },
+ "w31_elvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w31_elvt"
+  ]
+ },
+ "w31_hvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w31_hvt"
+  ]
+ },
+ "w31_lvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w31_lvt"
+  ]
+ },
+ "w31_svt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w31_svt"
+  ]
+ },
+ "w31_ulvt": {
+  "V0.M1.1": [
+   "gt2_6t_mux2_x1_w31_ulvt"
+  ]
+ }
+}

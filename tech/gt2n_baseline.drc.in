@@ -1,0 +1,211 @@
+################################################################################
+# Section A — baseline FEOL / MOL / M0-M6 rules
+#
+# Adapted from the GT2N PDK: icv_runset/Include/gt2.*.drc.rs and the KLayout port
+# gt2n.lydrc. GT2N is distributed under the BSD 3-Clause License:
+#
+#   Copyright (c) 2025, azadnaeemi
+#   Copyright 2025 Piyush Kumar, Dongwon Jang, Da Eun Shim, Azad Naeemi, or
+#   Georgia Institute of Technology
+#
+#   Redistribution and use in source and binary forms, with or without
+#   modification, are permitted provided that the following conditions are met:
+#
+#   1. Redistributions of source code must retain the above copyright notice,
+#      this list of conditions and the following disclaimer.
+#   2. Redistributions in binary form must reproduce the above copyright notice,
+#      this list of conditions and the following disclaimer in the documentation
+#      and/or other materials provided with the distribution.
+#   3. Neither the name of the copyright holder nor the names of its contributors
+#      may be used to endorse or promote products derived from this software
+#      without specific prior written permission.
+#
+#   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+#   DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+#   FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+#   DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+#   SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+#   CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+#   OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+#   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+# Changes from GT2N's KLayout deck:
+#   1. Corner-to-corner rules (Mn.5, Vn.6) use `projecting < 1.dbu`; the original
+#      `.with_internal_angle(90)` filter never produced a marker.
+#   2. GATE.2 compares facing gate edges only; the original also flagged the outer
+#      edge of the first and last gate of every cell.
+#   3. V1-V5 ".7/.8" require the cut inside both metals (`not_inside`); the original
+#      `not_overlapping` accepted a cut hanging half off the metal.
+#   4. SDCON.2 is a different-net rule (as in the ICV deck) and runs on nets by default.
+#   5. ACT.2, NSEL.2, PSEL.2 and BPR.3 only hold after cell abutment, so they run at
+#      drc_level=block or chip.
+#   6. NSEL.3, PSEL.3 and the VT ".3" enclosures take their value from the overlay
+#      model (r[...]) instead of a literal 15 nm.
+#   7. The tiling knob is gone: `deep` cancelled it in the original.
+#
+# KLayout edge-pair angle convention:
+#   horizontal measured dimension -> vertical edges   -> with_angle(90)
+#   vertical measured dimension   -> horizontal edges -> with_angle(0)
+################################################################################
+
+if use_nets
+  clear_connections
+  connect(brdl, bv4); connect(bv4, bm4); connect(bm4, bv3); connect(bv3, bm3)
+  connect(bm3, bv2); connect(bv2, bm2); connect(bm2, bv1); connect(bv1, bm1)
+  connect(bm1, bv0); connect(bv0, bpr); connect(bpr, vbpr); connect(vbpr, sdcon)
+  connect(sdcon, vsd); connect(vsd, m0); connect(m0, v0); connect(v0, m1)
+  connect(m1, v1); connect(v1, m2); connect(m2, v2); connect(v2, m3)
+  connect(m3, v3); connect(v3, m4); connect(m4, v4); connect(v4, m5)
+  connect(m5, v5); connect(v5, m6); connect(m6, v6); connect(v6, m7)
+  connect(m7, v7); connect(v7, m8); connect(m8, v8); connect(v8, m9)
+  connect(m9, v9); connect(v9, m10); connect(m10, v10); connect(v10, m11)
+  connect(m11, v11); connect(v11, m12); connect(m12, v12); connect(v12, m13)
+  connect(m13, v13); connect(v13, rdl)
+end
+
+if full_mode
+  ### BPR and lower/device layers
+  bpr.drc(width(projection) != 32.nm).with_angle(0).output("BPR.1", "BPR.1 : BPR vertical width = 32 nm")
+  bpr.space(112.nm, projection).with_angle(0).output("BPR.2", "BPR.2 : Minimum vertical spacing between BPR layers >= 112 nm")
+  if level_block
+    bpr.space(10.um, projection).with_angle(90).output("BPR.3", "BPR.3 : BPR must be continuous")
+  end
+  bpr.dup.raw.non_rectangles.output("BPR.4", "BPR.4 : BPR may not bend")
+
+  vbpr.drc(width(projection) != 11.nm).with_angle(0).output("VBPR.1", "VBPR.1 : Vertical width of VBPR = 11 nm")
+  vbpr.drc(width(projection) != 16.nm).with_angle(90).output("VBPR.2", "VBPR.2 : Horizontal width of VBPR = 16 nm")
+  vbpr.overlapping(gcut).output("VBPR.3", "VBPR.3 : VBPR must not overlap GCUT")
+  vbpr.not_inside(sdcon).output("VBPR.4", "VBPR.4 : VBPR may not lie outside SDCON")
+
+  gate.drc(width(projection) != 14.nm).with_angle(90).output("GATE.1", "GATE.1 : Exact horizontal width of GATE = 14 nm")
+  gate.space(500.nm, projection).with_angle(90).without_distance(28.nm).output("GATE.2", "GATE.2 : Exact horizontal spacing of GATE = 28 nm")
+  gate.dup.raw.non_rectangles.output("GATE.4", "GATE.4 : GATE must not bend")
+
+  dummy.drc(width(projection) != 14.nm).with_angle(90).output("DUMMY.1", "DUMMY.1 : Exact horizontal width of DUMMY = 14 nm")
+  dummy.not_overlapping(gate).output("DUMMY.2", "DUMMY.2 : DUMMY may not exist without GATE")
+  dummy.dup.raw.non_rectangles.output("DUMMY.3", "DUMMY.3 : DUMMY may not bend")
+  dummy.not_inside(gate).output("DUMMY.4", "DUMMY.4 : DUMMY should exactly overlap GATE in the horizontal direction")
+
+  gcut.width(10.nm, projection).with_angle(0).output("GCUT.1", "GCUT.1 : GCUT vertical width >= 10 nm")
+  gcut.width(42.nm, projection).with_angle(90).output("GCUT.2", "GCUT.2 : GCUT horizontal length >= 42 nm")
+  gcut.dup.raw.non_rectangles.output("GCUT.5", "GCUT.5 : GCUT may not bend")
+  gcut.not_overlapping(gate).output("GCUT.6", "GCUT.6 : GCUT may not exist without GATE")
+  gcut.edges.with_angle(90).interacting((gate - dummy).edges.with_angle(90)).output("GCUT.7", "GCUT.7 : GCUT vertical edge may not lie inside or coincide with GATE vertical edge")
+  gcut.interacting(act).output("GCUT.8", "GCUT.8 : GCUT may not interact with ACT")
+  gcut.separation(act, 10.nm, projection).with_angle(0).output("GCUT.ACT.1", "GCUT.ACT.1 : Vertical spacing between GCUT and ACT >= 10 nm")
+
+  act.width(8.nm, projection).with_angle(0).output("ACT.1", "ACT.1 : Minimum vertical width of ACT >= 8 nm")
+  if level_block
+    act.width(84.nm, projection).with_angle(90).output("ACT.2", "ACT.2 : Minimum horizontal width of ACT >= 84 nm")
+  end
+  act.space(30.nm, euclidian).with_angle(0).output("ACT.3", "ACT.3 : Vertical spacing between ACT >= 30 nm")
+  act.edges.with_angle(90).not_interacting(dummy).output("ACT.6", "ACT.6 : ACT must end inside a DUMMY layer")
+  act.separation(bpr, 10.nm, projection).with_angle(0).output("ACT.BPR.1", "ACT.BPR.1 : Vertical spacing between ACT and BPR >= 10 nm")
+
+  nsel.width(72.nm, projection).with_angle(0).output("NSEL.1", "NSEL.1 : Minimum vertical width of NSEL >= 72 nm")
+  psel.width(72.nm, projection).with_angle(0).output("PSEL.1", "PSEL.1 : Minimum vertical width of PSEL >= 72 nm")
+  if level_block
+    nsel.width(84.nm, projection).with_angle(90).output("NSEL.2", "NSEL.2 : Minimum horizontal width of NSEL >= 84 nm")
+    psel.width(84.nm, projection).with_angle(90).output("PSEL.2", "PSEL.2 : Minimum horizontal width of PSEL >= 84 nm")
+  end
+  nsel.enclosing(act, r["NSEL.3"].nm, projection).with_angle(0).output("NSEL.3", "NSEL.3 : Minimum enclosure of ACT by NSEL in the vertical direction >= #{r["NSEL.3"]} nm")
+  psel.enclosing(act, r["PSEL.3"].nm, projection).with_angle(0).output("PSEL.3", "PSEL.3 : Minimum enclosure of ACT by PSEL in the vertical direction >= #{r["PSEL.3"]} nm")
+  nsel.overlapping(psel).output("NSEL.PSEL.1", "NSEL.PSEL.1 : NSEL and PSEL should not overlap")
+
+  [ [elvt, "ELVT"], [ulvt, "ULVT"], [svt, "SVT"], [hvt, "HVT"], [sramvt, "SRAMVT"] ].each do |vt, name|
+    vt.width(72.nm, projection).with_angle(0).output("#{name}.1", "#{name}.1 : Minimum vertical width of #{name} >= 72 nm")
+    vt.width(14.nm, projection).with_angle(90).output("#{name}.2", "#{name}.2 : Minimum horizontal width of #{name} >= 14 nm")
+    vt.enclosing(act, r["#{name}.3"].nm, projection).with_angle(0).output("#{name}.3", "#{name}.3 : Minimum enclosure of ACT by #{name} in the vertical direction >= #{r["#{name}.3"]} nm")
+  end
+  (elvt.overlapping(ulvt + svt + hvt + sramvt) + ulvt.overlapping(svt + hvt + sramvt) + svt.overlapping(hvt + sramvt) + hvt.overlapping(sramvt)).output("VT_OVERLAP.1", "VT_OVERLAP.1 : VT layers should not overlap")
+
+  sdcon.drc(width(projection) != 16.nm).with_angle(90).output("SDCON.1", "SDCON.1 : Horizontal width of SDCON = 16 nm")
+  if use_nets
+    sdcon.nets.space(20.nm, projection, props_ne).with_angle(0).output("SDCON.2", "SDCON.2 : Vertical spacing between different-net SDCON >= 20 nm")
+  else
+    sdcon.space(20.nm, projection).with_angle(0).output("SDCON.2", "SDCON.2 : Vertical spacing between SDCON >= 20 nm (run without nets: same-net pairs are reported too)")
+  end
+  sdcon.dup.raw.non_rectangles.output("SDCON.3", "SDCON.3 : SDCON may not bend")
+  sdcon.enclosing(act, 5.nm, projection).with_angle(0).output("SDCON.ACT.1", "SDCON.ACT.1 : Vertical extension of SDCON past ACT >= 5 nm")
+  sdcon.separation(gate, 6.nm, projection).with_angle(90).output("SDCON.GATE.1", "SDCON.GATE.1 : Horizontal spacing between SDCON and GATE >= 6 nm")
+
+  vsd.drc(width(projection) != 13.nm).with_angle(90).output("VSD.1", "VSD.1 : Horizontal width of VSD = 13 nm")
+  vsd.drc(width(projection) != 12.nm).with_angle(0).output("VSD.2", "VSD.2 : Vertical width of VSD = 12 nm")
+  vsd.dup.raw.non_rectangles.output("VSD.3", "VSD.3 : VSD must be rectangular")
+  vsd.not_inside(sdcon).output("VSD.4", "VSD.4 : VSD must not be outside of SDCON")
+  vsd.not_inside(m0).output("VSD.5", "VSD.5 : VSD must not be outside of M0")
+  sdcon.enclosing(vsd, 1.nm, projection).with_angle(90).output("VSD.SDCON.1", "VSD.SDCON.1 : VSD enclosure by SDCON in horizontal direction >= 1 nm")
+  m0.enclosing(vsd, 4.nm, projection).with_angle(90).output("VSD.M0.1", "VSD.M0.1 : VSD enclosure by M0 in horizontal direction >= 4 nm")
+
+  vg.drc(width(projection) != 14.nm).with_angle(90).output("VG.1", "VG.1 : Exact horizontal width of VG = 14 nm")
+  vg.drc(width(projection) != 12.nm).with_angle(0).output("VG.2", "VG.2 : Exact vertical width of VG = 12 nm")
+  vg.interacting(gcut + dummy).output("VG.3", "VG.3 : VG must not interact with GCUT or DUMMY")
+  vg.not_overlapping(gate).output("VG.4", "VG.4 : VG may not exist without GATE")
+  vg.not_inside(gate).output("VG.5", "VG.5 : VG must completely lie inside GATE")
+  vg.dup.raw.non_rectangles.output("VG.7", "VG.7 : VG must be rectangle")
+  vg.not_inside(m0).output("VG.M0.1", "VG.M0.1 : VG must completely lie inside M0")
+  m0.enclosing(vg, 4.nm, projection).with_angle(90).output("VG.M0.2", "VG.M0.2 : VG enclosure by M0 in horizontal direction >= 4 nm")
+  vg.separation(act, 6.nm, euclidian).with_angle(0).output("VG.ACT.1", "VG.ACT.1 : VG and ACT vertical spacing >= 6 nm")
+
+  ### M0 and V0 are standard-cell/local layers.
+  m0.drc(width(projection) != 12.nm).with_angle(0).output("M0.1", "M0.1 : Exact vertical width of M0 = 12 nm")
+  m0.width(24.nm, projection).with_angle(90).output("M0.2", "M0.2 : Minimum horizontal width of M0 >= 24 nm")
+  m0.space(12.nm, euclidian).with_angle(0).output("M0.3", "M0.3 : Minimum vertical spacing of M0 >= 12 nm")
+  m0.space(17.nm, projection).with_angle(90).output("M0.4", "M0.4 : Minimum horizontal same-track spacing of M0 >= 17 nm")
+  m0.space(15.nm, euclidian, projecting < 1.dbu).output("M0.5", "M0.5 : M0 corner-to-corner spacing >= 15 nm")
+  m0.dup.raw.non_rectangles.output("M0.6", "M0.6 : M0 must not bend")
+
+  v0.drc(width(projection) != 14.nm).with_angle(90).output("V0.1", "V0.1 : Exact horizontal width of V0 = 14 nm")
+  v0.drc(width(projection) != 12.nm).with_angle(0).output("V0.2", "V0.2 : Exact vertical width of V0 = 12 nm")
+  v0.dup.raw.non_rectangles.output("V0.3", "V0.3 : V0 must be rectangle")
+  v0.not_inside(m0).output("V0.4", "V0.4 : V0 must not be outside M0")
+  v0.not_inside(m1).output("V0.5", "V0.5 : V0 must not be outside M1")
+  v0.space(18.nm, euclidian, projecting < 1.dbu).output("V0.6", "V0.6 : V0 corner-to-corner spacing >= 18 nm")
+  v0.not_interacting(m1.enclosing(v0, 1.dbu, projection, two_opposite_sides_allowed).edges).output("V0.7", "V0.7 : Vertical edges of V0 should align with M1")
+  v0.not_interacting(m0.enclosing(v0, 1.dbu, projection, two_opposite_sides_allowed).edges).output("V0.8", "V0.8 : Horizontal edges of V0 should align with M0")
+  m0.enclosing(v0, 4.nm, projection).with_angle(90).output("V0.M0.1", "V0.M0.1 : V0 enclosure by M0 in horizontal direction >= 4 nm")
+  m1.enclosing(v0, 4.nm, projection).with_angle(0).output("V0.M1.1", "V0.M1.1 : V0 enclosure by M1 in vertical direction >= 4 nm")
+end
+
+### M1 through M6 routing layers: [layer, name, width axis angle, width, length, side space, tip space, corner space]
+[ [m1, "M1", 90, 14, 28, 14, 20, 16],
+  [m2, "M2",  0, 12, 24, 12, 17, 15],
+  [m3, "M3", 90, 14, 28, 14, 20, 16],
+  [m4, "M4",  0, 21, 42, 21, 30, 24],
+  [m5, "M5", 90, 21, 42, 21, 30, 24],
+  [m6, "M6",  0, 38, 55, 38, 55, 45] ].each do |m, name, wang, w, len, s, tip, c2c|
+  lang = 90 - wang
+  wdir = (wang == 90 ? "Horizontal" : "Vertical")
+  ldir = (wang == 90 ? "Vertical" : "Horizontal")
+  m.width(w.nm, projection).with_angle(wang).output("#{name}.1", "#{name}.1 : #{wdir} width of #{name} >= #{w} nm")
+  m.width(len.nm, projection).with_angle(lang).output("#{name}.2", "#{name}.2 : #{ldir} length of #{name} >= #{len} nm")
+  m.space(s.nm, projection).with_angle(wang).output("#{name}.3", "#{name}.3 : #{wdir} spacing between #{name} layers >= #{s} nm")
+  m.space(tip.nm, projection).with_angle(lang).output("#{name}.4", "#{name}.4 : #{ldir} same-track spacing between #{name} layers >= #{tip} nm")
+  m.space(c2c.nm, euclidian, projecting < 1.dbu).output("#{name}.5", "#{name}.5 : #{name} corner-to-corner spacing >= #{c2c} nm")
+  m.dup.raw.non_rectangles.output("#{name}.6", "#{name}.6 : #{name} must not bend")
+end
+
+### V1 through V5 route vias, self-aligned: the cut's edges coincide with the metal
+### that runs across them. [cut, name, lower metal, upper metal, width, height,
+### corner space, enclosure, angle of the lower-metal enclosure]
+[ [v1, "V1", m1, "M1", m2, "M2", 14, 12, 18, 4,  0],
+  [v2, "V2", m2, "M2", m3, "M3", 14, 12, 18, 4, 90],
+  [v3, "V3", m3, "M3", m4, "M4", 14, 21, 18, 4,  0],
+  [v4, "V4", m4, "M4", m5, "M5", 21, 21, 27, 5, 90],
+  [v5, "V5", m5, "M5", m6, "M6", 21, 38, 27, 6,  0] ].each do |v, name, lo, lo_name, up, up_name, w, h, c2c, en, lo_ang|
+  up_ang = 90 - lo_ang
+  vert_metal, vert_name = (lo_ang == 0 ? [lo, lo_name] : [up, up_name])
+  horz_metal, horz_name = (lo_ang == 0 ? [up, up_name] : [lo, lo_name])
+  dir = { 0 => "vertical", 90 => "horizontal" }
+  v.width(w.nm, projection).with_angle(90).output("#{name}.1", "#{name}.1 : Horizontal width of #{name} >= #{w} nm")
+  v.width(h.nm, projection).with_angle(0).output("#{name}.2", "#{name}.2 : Vertical height of #{name} >= #{h} nm")
+  v.not_interacting(vert_metal.enclosing(v, 1.dbu, projection, two_opposite_sides_allowed).edges).output("#{name}.3", "#{name}.3 : Vertical edges of #{name} should align with #{vert_name}")
+  v.not_interacting(horz_metal.enclosing(v, 1.dbu, projection, two_opposite_sides_allowed).edges).output("#{name}.4", "#{name}.4 : Horizontal edges of #{name} should align with #{horz_name}")
+  v.space(c2c.nm, euclidian, projecting < 1.dbu).output("#{name}.6", "#{name}.6 : #{name} corner-to-corner spacing >= #{c2c} nm")
+  v.not_inside(lo).output("#{name}.7", "#{name}.7 : #{name} must be inside #{lo_name}")
+  v.not_inside(up).output("#{name}.8", "#{name}.8 : #{name} must be inside #{up_name}")
+  lo.enclosing(v, en.nm, projection).with_angle(lo_ang).output("#{name}.#{lo_name}.EN", "#{name}.#{lo_name}.EN : #{name} enclosure by #{lo_name} in #{dir[lo_ang]} direction >= #{en} nm")
+  up.enclosing(v, en.nm, projection).with_angle(up_ang).output("#{name}.#{up_name}.EN", "#{name}.#{up_name}.EN : #{name} enclosure by #{up_name} in #{dir[up_ang]} direction >= #{en} nm")
+end

@@ -1,0 +1,372 @@
+# XV2N technology table — the single source of truth.
+#
+# XV2N is a FICTIONAL process: GT2N's 2 nm nanosheet + backside-power stack, exposed on a
+# mixed fleet of ASML scanners and Canon's FPA-6400ES6a KrF scanner. Everything the DRC
+# deck, the lint and the docs say is derived from this file.
+#
+# Every number carries a `basis`:
+#   announced  - Canon news release / product page, 2026-11-10
+#   published  - vendor product page for the named tool
+#   gt2n       - taken from the GT2N PDK (BSD-3, Georgia Tech)
+#   assumed    - invented for this PDK; change it and rebuild
+#
+# Overlay figures are 3-sigma, in nm. Dimensions are nm unless the key says otherwise.
+
+[meta]
+name = "XV2N"
+dbu_nm = 0.5                 # GT2N GDS database unit
+reference_profile = "P0"
+default_profile = "P1"
+default_corner = "nom"
+corners = ["opt", "nom", "pes"]
+anchor_vendor = "ASML"       # the fleet every other vendor has to be matched into
+
+# ----------------------------------------------------------------------------- tools
+[tools.euv]
+vendor = "ASML"
+platform = "NXE"
+model = "0.33-NA EUV scanner (NXE class)"
+wavelength_nm = 13.5
+na = 0.33
+resolution_nm = 13.0         # single-exposure half pitch
+min_cd_nm = 8.0
+field_mm = [26.0, 33.0]
+reduction = 4
+sensor = "diffraction"
+cdu_nm = 1.5
+align_random_nm = 1.0
+basis = "assumed"
+
+[tools.arfi]
+vendor = "ASML"
+platform = "NXT"
+model = "ArF immersion scanner (NXT class)"
+wavelength_nm = 193.0
+na = 1.35
+resolution_nm = 38.0
+min_cd_nm = 28.0
+field_mm = [26.0, 33.0]
+reduction = 4
+sensor = "diffraction"
+cdu_nm = 2.5
+align_random_nm = 1.0
+basis = "assumed"
+
+[tools.krf_asml]
+vendor = "ASML"
+platform = "NXT"
+model = "TWINSCAN NXT:870B"
+wavelength_nm = 248.0
+na = 0.80
+resolution_nm = 110.0
+min_cd_nm = 100.0
+field_mm = [26.0, 33.0]
+reduction = 4
+sensor = "diffraction"
+cdu_nm = 8.0
+align_random_nm = 2.5
+basis = "NA published for NXT:870 (the 870B's predecessor); 110 nm is k1 0.35 at NA 0.80, assumed; CDU and random term assumed"
+
+[tools.krf_canon]
+vendor = "Canon"
+platform = "FPA-6400"
+model = "FPA-6400ES6a"
+wavelength_nm = 248.0
+na = 0.86
+resolution_nm = 90.0
+min_cd_nm = 80.0
+field_mm = [26.0, 33.0]
+reduction = 4
+sensor = "image"
+cdu_nm = 8.0
+align_random_nm = 2.5
+basis = "NA, resolution, field, reduction announced; min CD, CDU and random term assumed"
+
+# --------------------------------------------------------------------------- overlay
+# Systematic tool-pair mismatch S[a][b] (fingerprint + grid), symmetric. A plain `value`
+# applies in every corner; otherwise give opt / nom / pes.
+[[overlay.pair]]
+tools = ["euv", "euv"]
+value = 1.5
+basis = "assumed"
+
+[[overlay.pair]]
+tools = ["arfi", "arfi"]
+value = 1.5
+basis = "assumed"
+
+[[overlay.pair]]
+tools = ["euv", "arfi"]
+value = 2.0
+basis = "assumed"
+
+[[overlay.pair]]
+tools = ["krf_asml", "krf_asml"]
+value = 7.5
+basis = "published: NXT:870 matched-machine overlay to reference wafer, <= 7.5 nm"
+
+[[overlay.pair]]
+tools = ["krf_asml", "arfi"]
+value = 7.5
+basis = "published NXT:870 figure, taken as the pair total (shared NXT platform)"
+
+[[overlay.pair]]
+tools = ["krf_asml", "euv"]
+value = 7.5
+basis = "published NXT:870 figure, taken as the pair total"
+
+[[overlay.pair]]
+tools = ["krf_canon", "krf_canon"]
+opt = 4.0
+nom = 5.7
+pes = 8.0
+basis = "announced 4 nm, type unstated. opt: it is matched-machine. nom: it is single-machine, scaled by ASML XT:1060K matched/dedicated ratio 5/3.5. pes: 2x"
+
+[[overlay.pair]]
+tools = ["krf_canon", "arfi"]
+opt = 6.0
+nom = 10.0
+pes = 15.0
+basis = "assumed: no public Canon-to-ASML matched overlay figure exists"
+
+[[overlay.pair]]
+tools = ["krf_canon", "euv"]
+opt = 6.0
+nom = 10.0
+pes = 15.0
+basis = "assumed: no public Canon-to-ASML matched overlay figure exists"
+
+[[overlay.pair]]
+tools = ["krf_canon", "krf_asml"]
+opt = 6.0
+nom = 10.0
+pes = 15.0
+basis = "assumed: no public Canon-to-ASML matched overlay figure exists"
+
+[overlay.terms]
+bond_nm = 8.0                # residual wafer-bond distortion, any front<->back layer pair
+backside_edge_nm = 3.0       # chucking of a bowed bonded wafer, per backside alignment edge
+basis = "assumed"
+
+# ---------------------------------------------------------------------------- layers
+# gds:    GDS layer number (datatype 0), identical to GT2N
+# kind:   line | cut | block | marker
+# w, s:   minimum width / space used for the printability lint
+# pattern: SE (default) | LELE | SADP | SAQP, the pitch multiplier for that lint
+# a_um2:  minimum area, generated as <layer>.A.1 when drc = true
+# size:   cuts only, minimum [x, y]; exact = axes whose size is fixed
+# dir:    routing direction of a line layer (H or V)
+# seq:    exposure order; parent: the layer this one is aligned to
+# tool:   binding in the reference profile P0 (all ASML)
+# block_w: width after row abutment, for layers whose cell-level shapes merge
+# drc:    true -> width / space rules are generated for this layer
+[layers]
+ACT    = { gds = 2,    side = "front", kind = "line",  w = 8,    s = 30,   seq = 10,  parent = "",     tool = "euv" }
+BPR    = { gds = 8,    side = "front", kind = "line",  w = 32,   s = 112,  seq = 20,  parent = "ACT",  tool = "arfi", dir = "H" }
+NWELL  = { gds = 1,    side = "front", kind = "block", w = 72,   s = 72,   seq = 30,  parent = "ACT",  tool = "arfi", block_w = 144 }
+GATE   = { gds = 3,    side = "front", kind = "line",  w = 14,   s = 28,   seq = 40,  parent = "ACT",  tool = "euv" }
+DUMMY  = { gds = 4,    side = "front", kind = "marker" }
+GCUT   = { gds = 5,    side = "front", kind = "block", w = 10,   s = 30,   seq = 50,  parent = "GATE", tool = "euv" }
+NSEL   = { gds = 6,    side = "front", kind = "block", w = 72,   s = 72,   seq = 60,  parent = "ACT",  tool = "arfi", block_w = 144 }
+PSEL   = { gds = 7,    side = "front", kind = "block", w = 72,   s = 72,   seq = 61,  parent = "ACT",  tool = "arfi", block_w = 144 }
+ELVT   = { gds = 94,   side = "front", kind = "block", w = 72,   s = 72,   seq = 62,  parent = "ACT",  tool = "arfi", block_w = 144 }
+ULVT   = { gds = 95,   side = "front", kind = "block", w = 72,   s = 72,   seq = 63,  parent = "ACT",  tool = "arfi", block_w = 144 }
+SVT    = { gds = 96,   side = "front", kind = "block", w = 72,   s = 72,   seq = 64,  parent = "ACT",  tool = "arfi", block_w = 144 }
+HVT    = { gds = 97,   side = "front", kind = "block", w = 72,   s = 72,   seq = 65,  parent = "ACT",  tool = "arfi", block_w = 144 }
+SRAMVT = { gds = 98,   side = "front", kind = "block", w = 72,   s = 72,   seq = 66,  parent = "ACT",  tool = "arfi", block_w = 144 }
+SDCON  = { gds = 10,   side = "front", kind = "line",  w = 16,   s = 26,   seq = 70,  parent = "GATE", tool = "euv" }
+VBPR   = { gds = 9,    side = "front", kind = "cut",   w = 11,   s = 26,   seq = 72,  parent = "BPR",  tool = "euv" }
+VSD    = { gds = 11,   side = "front", kind = "cut",   w = 12,   s = 29,   seq = 80,  parent = "SDCON", tool = "euv" }
+VG     = { gds = 12,   side = "front", kind = "cut",   w = 12,   s = 28,   seq = 81,  parent = "GATE", tool = "euv" }
+M0     = { gds = 20,   side = "front", kind = "line",  w = 12,   s = 12,   seq = 90,  parent = "VG",   tool = "euv", dir = "H", pattern = "LELE" }
+V0     = { gds = 22,   side = "front", kind = "cut",   w = 12,   s = 12,   seq = 100, parent = "M0",   tool = "euv", pattern = "LELE" }
+M1     = { gds = 25,   side = "front", kind = "line",  w = 14,   s = 14,   seq = 110, parent = "V0",   tool = "euv", dir = "V" }
+V1     = { gds = 27,   side = "front", kind = "cut",   w = 12,   s = 12,   seq = 120, parent = "M1",   tool = "euv", pattern = "LELE" }
+M2     = { gds = 30,   side = "front", kind = "line",  w = 12,   s = 12,   seq = 130, parent = "V1",   tool = "euv", dir = "H", pattern = "LELE" }
+V2     = { gds = 32,   side = "front", kind = "cut",   w = 12,   s = 12,   seq = 140, parent = "M2",   tool = "euv", pattern = "LELE" }
+M3     = { gds = 35,   side = "front", kind = "line",  w = 14,   s = 14,   seq = 150, parent = "V2",   tool = "euv", dir = "V" }
+V3     = { gds = 37,   side = "front", kind = "cut",   w = 14,   s = 14,   seq = 160, parent = "M3",   tool = "euv" }
+M4     = { gds = 40,   side = "front", kind = "line",  w = 21,   s = 21,   seq = 170, parent = "V3",   tool = "euv", dir = "H" }
+V4     = { gds = 42,   side = "front", kind = "cut",   w = 21,   s = 21,   seq = 180, parent = "M4",   tool = "euv" }
+M5     = { gds = 45,   side = "front", kind = "line",  w = 21,   s = 21,   seq = 190, parent = "V4",   tool = "euv", dir = "V" }
+V5     = { gds = 47,   side = "front", kind = "cut",   w = 21,   s = 21,   seq = 200, parent = "M5",   tool = "euv" }
+M6     = { gds = 50,   side = "front", kind = "line",  w = 38,   s = 38,   seq = 210, parent = "V5",   tool = "arfi", dir = "H" }
+V6     = { gds = 52,   side = "front", kind = "cut",   w = 38,   s = 38,   seq = 220, parent = "M6",   tool = "arfi" }
+M7     = { gds = 55,   side = "front", kind = "line",  w = 38,   s = 38,   seq = 230, parent = "V6",   tool = "arfi", dir = "V" }
+V7     = { gds = 57,   side = "front", kind = "cut",   w = 38,   s = 38,   seq = 240, parent = "M7",   tool = "arfi" }
+M8     = { gds = 60,   side = "front", kind = "line",  w = 38,   s = 38,   seq = 250, parent = "V7",   tool = "arfi", dir = "H" }
+V8     = { gds = 62,   side = "front", kind = "cut",   w = 38,   s = 38,   seq = 260, parent = "M8",   tool = "arfi" }
+M9     = { gds = 65,   side = "front", kind = "line",  w = 38,   s = 38,   seq = 270, parent = "V8",   tool = "arfi", dir = "V" }
+V9     = { gds = 67,   side = "front", kind = "cut",   w = 38,   s = 38,   seq = 280, parent = "M9",   tool = "arfi" }
+M10    = { gds = 70,   side = "front", kind = "line",  w = 56,   s = 56,   seq = 290, parent = "V9",   tool = "arfi", dir = "H" }
+V10    = { gds = 72,   side = "front", kind = "cut",   w = 56,   s = 56,   seq = 300, parent = "M10",  tool = "arfi" }
+M11    = { gds = 75,   side = "front", kind = "line",  w = 56,   s = 56,   seq = 310, parent = "V10",  tool = "arfi", dir = "V" }
+V11    = { gds = 77,   side = "front", kind = "cut",   w = 56,   s = 56,   seq = 320, parent = "M11",  tool = "arfi", drc = true, size = [56, 300], exact = ["x"] }
+M12    = { gds = 80,   side = "front", kind = "line",  w = 360,  s = 360,  seq = 330, parent = "V11",  tool = "krf_asml", dir = "H", drc = true, c2c = 450, a_um2 = 0.2592 }
+V12    = { gds = 82,   side = "front", kind = "cut",   w = 300,  s = 360,  seq = 340, parent = "M12",  tool = "krf_asml", drc = true, size = [300, 300] }
+M13    = { gds = 85,   side = "front", kind = "line",  w = 360,  s = 360,  seq = 350, parent = "V12",  tool = "krf_asml", dir = "V", drc = true, c2c = 450, a_um2 = 0.2592 }
+V13    = { gds = 87,   side = "front", kind = "cut",   w = 300,  s = 360,  seq = 360, parent = "M13",  tool = "krf_asml", drc = true, size = [300, 1400] }
+RDL    = { gds = 90,   side = "front", kind = "line",  w = 1600, s = 1600, seq = 370, parent = "V13",  tool = "krf_asml", dir = "H", drc = true }
+BV0    = { gds = 910,  side = "back",  kind = "cut",   w = 32,   s = 32,   seq = 400, parent = "BPR",  tool = "arfi", pattern = "LELE" }
+BM1    = { gds = 920,  side = "back",  kind = "line",  w = 56,   s = 56,   seq = 410, parent = "BV0",  tool = "arfi", dir = "V" }
+BV1    = { gds = 930,  side = "back",  kind = "cut",   w = 56,   s = 56,   seq = 420, parent = "BM1",  tool = "arfi" }
+BM2    = { gds = 940,  side = "back",  kind = "line",  w = 56,   s = 56,   seq = 430, parent = "BV1",  tool = "arfi", dir = "H" }
+BV2    = { gds = 950,  side = "back",  kind = "cut",   w = 56,   s = 56,   seq = 440, parent = "BM2",  tool = "arfi", drc = true, size = [300, 56], exact = ["y"] }
+BM3    = { gds = 960,  side = "back",  kind = "line",  w = 360,  s = 360,  seq = 450, parent = "BV2",  tool = "krf_asml", dir = "V", drc = true, c2c = 450, a_um2 = 0.2592 }
+BV3    = { gds = 970,  side = "back",  kind = "cut",   w = 300,  s = 360,  seq = 460, parent = "BM3",  tool = "krf_asml", drc = true, size = [300, 300] }
+BM4    = { gds = 980,  side = "back",  kind = "line",  w = 360,  s = 360,  seq = 470, parent = "BV3",  tool = "krf_asml", dir = "H", drc = true, c2c = 450, a_um2 = 0.2592 }
+BV4    = { gds = 990,  side = "back",  kind = "cut",   w = 300,  s = 360,  seq = 480, parent = "BM4",  tool = "krf_asml", drc = true, size = [1400, 300] }
+BRDL   = { gds = 1000, side = "back",  kind = "line",  w = 1600, s = 1600, seq = 490, parent = "BV4",  tool = "krf_asml", dir = "V", drc = true }
+XVTGT  = { gds = 300,  side = "front", kind = "marker" }
+
+# ----------------------------------------------------------------------------- vias
+# One entry per cut between two metals. For each metal the generator emits
+#   <cut>.<metal>.EN.1  enclosure along the wire, reference value from GT2N's LEF VIARULE,
+#                       grown by the overlay delta of the bound tools;
+#   <cut>.<metal>.OV.1  landed length across the wire (GT2N draws these cuts borderless on
+#                       that axis) that must survive a worst-case shift;
+#   <cut>.<metal>.IN.1  the cut must be drawn inside the metal.
+# `landed` is the minimum contact length that has to remain (assumed).
+[[vias]]
+cut = "V11"
+lower = { layer = "M11", en = 12.0, landed = 45.0 }
+upper = { layer = "M12", en = 12.0, landed = 300.0 }
+source = "GT2N gt2_tech.lef VIARULE Via11Array"
+
+[[vias]]
+cut = "V12"
+lower = { layer = "M12", en = 20.0, landed = 300.0 }
+upper = { layer = "M13", en = 20.0, landed = 300.0 }
+source = "GT2N gt2_tech.lef VIARULE Via12Array"
+
+[[vias]]
+cut = "V13"
+lower = { layer = "M13", en = 40.0, landed = 300.0 }
+upper = { layer = "RDL", en = 200.0, landed = 1400.0 }
+source = "GT2N gt2_tech.lef VIARULE Via13Array"
+
+[[vias]]
+cut = "BV2"
+lower = { layer = "BM2", en = 12.0, landed = 45.0 }
+upper = { layer = "BM3", en = 12.0, landed = 300.0 }
+source = "GT2N gt2_tech.lef VIARULE BVia2Array"
+
+[[vias]]
+cut = "BV3"
+lower = { layer = "BM3", en = 20.0, landed = 300.0 }
+upper = { layer = "BM4", en = 20.0, landed = 300.0 }
+source = "GT2N gt2_tech.lef VIARULE BVia3Array"
+
+[[vias]]
+cut = "BV4"
+lower = { layer = "BM4", en = 40.0, landed = 300.0 }
+upper = { layer = "BRDL", en = 200.0, landed = 1400.0 }
+source = "GT2N gt2_tech.lef VIARULE BVia4Array"
+
+# ----------------------------------------------------------------------- enclosures
+# Baseline rules whose value follows the overlay model. `ref` is GT2N's number, which the
+# reference profile reproduces exactly. `room` names the architecture constant
+# (architecture.flavors.<flavour>.<room>_room_nm) the rule has to fit into; the VT layers
+# span both wells, so only a VT boundary between rows limits them and no room is declared.
+[[enclosures]]
+id = "NSEL.3"
+room = "implant"
+outer = "NSEL"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.npsel.drc.rs NSEL.3"
+
+[[enclosures]]
+id = "PSEL.3"
+room = "implant"
+outer = "PSEL"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.npsel.drc.rs PSEL.3"
+
+[[enclosures]]
+id = "ELVT.3"
+outer = "ELVT"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.vt.drc.rs"
+
+[[enclosures]]
+id = "ULVT.3"
+outer = "ULVT"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.vt.drc.rs"
+
+[[enclosures]]
+id = "SVT.3"
+outer = "SVT"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.vt.drc.rs"
+
+[[enclosures]]
+id = "HVT.3"
+outer = "HVT"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.vt.drc.rs"
+
+[[enclosures]]
+id = "SRAMVT.3"
+outer = "SRAMVT"
+inner = "ACT"
+axis = "y"
+ref = 15.0
+source = "GT2N icv_runset gt2.vt.drc.rs"
+
+# --------------------------------------------------------------------- architecture
+# Room the standard-cell architecture leaves for the NSEL/PSEL-over-ACT enclosure, per
+# nanosheet-width flavour. Measured on GT2N's cells (tests/test_gt2n.py re-measures it).
+[architecture.flavors.w13]
+implant_room_nm = 24.0
+basis = "gt2n"
+
+[architecture.flavors.w31]
+implant_room_nm = 15.0
+basis = "gt2n"
+
+# Constructs that are tight regardless of vendor; the lint reports them so a cross-vendor
+# problem is not confused with a common-mode one.
+[[watch]]
+a = "BV0"
+b = "BPR"
+room_nm = 10.0
+text = "BV0 lands on the 32 nm buried rail with zero drawn enclosure across it, and ACT sits 10 nm from the rail (ACT.BPR.1)"
+
+# ------------------------------------------------------------- cross-vendor targets
+# In-die overlay targets for every cross-vendor alignment edge between interconnect
+# layers. A target is an XVTGT marker shape containing geometry on both layers of the pair.
+# Every point of the chip must lie within dx (across the slit) / dy (along the scan) of one.
+[xv.target]
+marker = "XVTGT"
+dx_um = 3250.0
+dy_um = 5500.0
+min_per_field = 12
+kinds = ["line", "cut"]
+basis = "assumed"
+
+# -------------------------------------------------------------------------- profiles
+# A profile rebinds layers to tools; anything not listed keeps its reference binding.
+[profiles.P0]
+description = "All-ASML reference. Reproduces GT2N's numbers."
+
+[profiles.P1]
+description = "Canon islands: top metals and upper backside metals on the Canon KrF scanner."
+bind = { M12 = "krf_canon", V12 = "krf_canon", M13 = "krf_canon", V13 = "krf_canon", RDL = "krf_canon", BM3 = "krf_canon", BV3 = "krf_canon", BM4 = "krf_canon", BV4 = "krf_canon", BRDL = "krf_canon" }
+
+[profiles.P2]
+description = "P1 plus implant / VT block layers on the Canon KrF scanner (study profile)."
+extends = "P1"
+bind = { NSEL = "krf_canon", PSEL = "krf_canon", ELVT = "krf_canon", ULVT = "krf_canon", SVT = "krf_canon", HVT = "krf_canon", SRAMVT = "krf_canon" }
