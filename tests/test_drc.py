@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from conftest import PROFILES, needs_klayout, run_drc
-from layouts import WIRE_NM, Slots, chip, cross_via, implant_cell, square_via
+from layouts import WIRE_NM, Slots, chip, cross_via, implant_cell, memory_macro, square_via
 
 pytestmark = needs_klayout
 
@@ -191,12 +191,246 @@ def test_implants_on_canon_break_the_tight_cell_flavour(slot_runs):
     assert slot_runs("P2", "nom")["nsel_w13"] == set()
 
 
-@pytest.mark.parametrize("knob,value,message", [("xv_corner", "typ", "xv_corner=typ"), ("drc_level", "die", "drc_level=die"), ("drc_mode", "fast", "drc_mode=fast")])
+@pytest.mark.parametrize(
+    "knob,value,message",
+    [
+        ("xv_corner", "typ", "xv_corner=typ"),
+        ("drc_level", "die", "drc_level=die"),
+        ("drc_mode", "fast", "drc_mode=fast"),
+        ("drc_mpt", "2", "drc_mpt=2"),
+        ("drc_mpt_colored", "yes", "drc_mpt_colored=yes"),
+        ("drc_mem", "no", "drc_mem=no"),
+    ],
+)
 def test_bad_knob_is_an_error_not_a_clean_run(slots, tmp_path, knob, value, message):
     res = run_drc("P1", slots[2], tmp_path / "bad.lyrdb", **{knob: value})
     assert res.returncode != 0
     assert message in res.output
     assert not (tmp_path / "bad.lyrdb").exists()
+
+
+# ------------------------------------------------------------------ multi-patterning
+
+@pytest.fixture(scope="session")
+def mpt_slots(gds_of, tmp_path_factory):
+    s = Slots(gds_of)
+
+    # EUV LELE on M0 (w=12, s=12, s_same=14 nm, stitch>=16 nm)
+    sl = s.slot("m0_alt_ok")
+    sl.rect("M0", 0, 0, 60, 12, datatype=1)
+    sl.rect("M0", 0, 24, 60, 36, datatype=2)
+    sl.rect("M0", 0, 48, 60, 60, datatype=1)
+
+    sl = s.slot("m0_same_color")
+    sl.rect("M0", 0, 0, 60, 12, datatype=1)
+    sl.rect("M0", 0, 24, 60, 36, datatype=1)
+
+    sl = s.slot("m0_diff_color")
+    sl.rect("M0", 0, 0, 60, 12, datatype=1)
+    sl.rect("M0", 0, 22, 60, 34, datatype=2)
+
+    sl = s.slot("m0_stitch_ok")
+    sl.rect("M0", 0, 0, 40, 12, datatype=1)
+    sl.rect("M0", 24, 0, 64, 12, datatype=2)
+
+    sl = s.slot("m0_stitch_short")
+    sl.rect("M0", 0, 0, 40, 12, datatype=1)
+    sl.rect("M0", 26, 0, 66, 12, datatype=2)
+
+    sl = s.slot("m0_stitch_kiss")
+    sl.rect("M0", 0, 0, 40, 12, datatype=1)
+    sl.rect("M0", 40, 0, 80, 12, datatype=2)
+
+    sl = s.slot("m0_odd_3cycle")
+    sl.rect("M0", 0, 0, 40, 12, datatype=0)
+    sl.rect("M0", 0, 24, 40, 36, datatype=0)
+    sl.rect("M0", 52, 0, 76, 36, datatype=0)
+
+    sl = s.slot("m0_mix")
+    sl.rect("M0", 0, 0, 60, 12, datatype=0)
+    sl.rect("M0", 0, 24, 60, 36, datatype=1)
+
+    sl = s.slot("m0_bad_dt")
+    sl.rect("M0", 0, 0, 60, 12, datatype=3)
+
+    sl = s.slot("m0_uncol_ok")
+    sl.rect("M0", 0, 0, 60, 12, datatype=0)
+    sl.rect("M0", 0, 24, 60, 36, datatype=0)
+    sl.rect("M0", 0, 48, 60, 60, datatype=0)
+
+    # DUV ArFi LELE on backside BV0 (w=32, s=32, s_same=44 nm)
+    sl = s.slot("bv0_alt_ok")
+    sl.rect("BV0", 0, 0, 32, 32, datatype=1)
+    sl.rect("BV0", 64, 0, 96, 32, datatype=2)
+    sl.rect("BV0", 128, 0, 160, 32, datatype=1)
+
+    sl = s.slot("bv0_same_color")
+    sl.rect("BV0", 0, 0, 32, 32, datatype=1)
+    sl.rect("BV0", 64, 0, 96, 32, datatype=1)  # 32 nm < 44 nm
+
+    sl = s.slot("bv0_diff_color")
+    sl.rect("BV0", 0, 0, 32, 32, datatype=1)
+    sl.rect("BV0", 60, 0, 92, 32, datatype=2)  # 28 nm < 32 nm
+
+    sl = s.slot("bv0_overlap")
+    sl.rect("BV0", 0, 0, 32, 32, datatype=1)
+    sl.rect("BV0", 16, 0, 48, 32, datatype=2)
+
+    sl = s.slot("bv0_odd_5cycle")
+    # 5-cycle of 32x32 BV0 cuts (adjacent gaps < 44 nm; non-adjacent gaps >= 64 nm)
+    sl.rect("BV0", 0, 0, 32, 32, datatype=0)
+    sl.rect("BV0", 68, 0, 100, 32, datatype=0)
+    sl.rect("BV0", 90, 66, 122, 98, datatype=0)
+    sl.rect("BV0", 34, 126, 66, 158, datatype=0)
+    sl.rect("BV0", -22, 66, 10, 98, datatype=0)
+
+    path = s.write(tmp_path_factory.mktemp("mpt_slots") / "mpt_slots.gds")
+    return s, path
+
+
+def test_mpt_coloring_and_odd_cycles_in_klayout(mpt_slots, tmp_path):
+    s, path = mpt_slots
+    res = run_drc("P1", path, tmp_path / "mpt.lyrdb", xv_corner="nom")
+    assert res.returncode == 0, res.output
+    fired: dict[str, set[str]] = {name: set() for name in s.names}
+    for m in res.markers:
+        fired[s.locate(m.x_um)].add(m.rule)
+
+    assert fired["m0_alt_ok"] == set()
+    assert fired["m0_same_color"] == {"M0.MP.SC.1"}
+    assert "M0.MP.DC.1" in fired["m0_diff_color"]
+    assert fired["m0_stitch_ok"] == set()
+    assert fired["m0_stitch_short"] == {"M0.MP.ST.1"}
+    assert "M0.MP.ST.1" in fired["m0_stitch_kiss"]
+    assert "M0.MP.ODD.1" in fired["m0_odd_3cycle"]
+    assert fired["m0_mix"] == {"M0.MP.MIX.1"}
+    assert fired["m0_bad_dt"] == {"M0.MP.COL.2"}
+    assert fired["m0_uncol_ok"] == set()
+
+    assert fired["bv0_alt_ok"] == set()
+    assert fired["bv0_same_color"] == {"BV0.MP.SC.1"}
+    assert fired["bv0_diff_color"] == {"BV0.MP.DC.1"}
+    assert "BV0.MP.OV.1" in fired["bv0_overlap"]
+    assert fired["bv0_odd_5cycle"] == {"BV0.MP.ODD.1"}
+
+    # Strict pre-colouring signoff flags uncoloured shapes on dt 0
+    strict = run_drc("P1", path, tmp_path / "mpt_strict.lyrdb", xv_corner="nom", drc_mpt_colored="1")
+    assert strict.returncode == 0, strict.output
+    strict_fired: dict[str, set[str]] = {name: set() for name in s.names}
+    for m in strict.markers:
+        strict_fired[s.locate(m.x_um)].add(m.rule)
+    assert "M0.MP.COL.1" in strict_fired["m0_uncol_ok"]
+    assert strict_fired["m0_alt_ok"] == set()
+
+    # Disabling Section E suppresses all MP rules
+    off = run_drc("P1", path, tmp_path / "mpt_off.lyrdb", xv_corner="nom", drc_mpt="0")
+    assert off.returncode == 0, off.output
+    assert not any(".MP." in r for r in off.rules())
+
+
+# --------------------------------------------------------- memory redundancy & BIST
+
+@pytest.fixture(scope="session")
+def mem_slots(gds_of, tmp_path_factory):
+    s = Slots(gds_of, pitch_nm=50_000.0)
+
+    # 1. Sized for P0 / P1 nom (2 spares: 336/252 nm, 500 nm collar) -> fails P1 pes and P2
+    memory_macro(s.slot("mem_p1_nom"), row_h_nm=336.0, col_w_nm=252.0, collar_nm=500.0)
+
+    # 2. Sized for P1 pes / P2 opt (3 spares: 504/378 nm, 620 nm collar) -> fails P2 nom/pes
+    memory_macro(s.slot("mem_p1_pes"), row_h_nm=504.0, col_w_nm=378.0, collar_nm=620.0)
+
+    # 3. Sized for P2 pes (5 spares: 840/630 nm, 860 nm collar) -> passes everywhere
+    memory_macro(s.slot("mem_p2_pes"), row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0)
+
+    # 4. Tiny sub-threshold array (4x4 um = 16 um2 < 25 um2), no spares or MBIST -> legal
+    memory_macro(s.slot("mem_tiny_ok"), w_nm=4_000.0, h_nm=4_000.0, row_h_nm=None, col_w_nm=None, collar_nm=None, efuse_gap_nm=None)
+
+    # 5. Qualifying array missing spares and MBIST wrapper
+    memory_macro(s.slot("mem_bare"), row_h_nm=None, col_w_nm=None, collar_nm=None, efuse_gap_nm=None)
+
+    # 6. Partial-width REDROW and partial-height REDCOL
+    memory_macro(s.slot("mem_partial_spares"), row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0, row_span_nm=5_000.0, col_span_nm=5_000.0)
+
+    # 7. REDROW protruding outside MEMARRAY
+    memory_macro(s.slot("mem_row_out"), row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0, row_y0_nm=-200.0)
+
+    # 8. XVTGT target overlapping MEMARRAY (MEM.TGT.1)
+    sl = s.slot("mem_tgt_hit")
+    memory_macro(sl, row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0)
+    sl.rect("XVTGT", 2_000.0, 2_000.0, 4_000.0, 4_000.0)
+
+    # 9. Orphan MBIST wrapper without MEMARRAY (MEM.BIST.3)
+    sl = s.slot("mem_bist_orphan")
+    sl.rect("MBIST", 0, 0, 5_000.0, 5_000.0)
+
+    # 10. EFUSE violations: undersized (< 1 um2), too close (< 1000 nm), no M12/BM3 rail
+    memory_macro(s.slot("mem_fuse_bad"), row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0, efuse_gap_nm=500.0, efuse_size_nm=800.0, efuse_power=None)
+
+    # 11. Valid EFUSE fed by backside BM3 instead of frontside M12
+    memory_macro(s.slot("mem_fuse_bm3_ok"), row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0, efuse_power="BM3")
+
+    # 12. Small repaired array with collar >= 500 nm but collar area < 4 um2 (MEM.BIST.4)
+    # 1x1 um array with 500 nm collar -> outer 2x2 um = 4 um2, collar area = 3 um2 < 4 um2
+    memory_macro(s.slot("mem_bist_small_area"), w_nm=1_000.0, h_nm=1_000.0, row_h_nm=840.0, col_w_nm=630.0, collar_nm=500.0, efuse_gap_nm=None)
+
+    path = s.write(tmp_path_factory.mktemp("mem_slots") / "mem_slots.gds")
+    return s, path
+
+
+def _run_mem_slots(mem_slots, tmp_path, profile, corner, level="block", **knobs):
+    s, path = mem_slots
+    res = run_drc(profile, path, tmp_path / f"mem_{profile}_{corner}_{level}.lyrdb", xv_corner=corner, drc_level=level, **knobs)
+    assert res.returncode == 0, res.output
+    fired: dict[str, set[str]] = {name: set() for name in s.names}
+    for m in res.markers:
+        fired[s.locate(m.x_um)].add(m.rule)
+    return fired
+
+
+def test_memory_redundancy_and_bist_scale_in_klayout(mem_slots, tmp_path):
+    p0_nom = _run_mem_slots(mem_slots, tmp_path, "P0", "nom")
+    p1_nom = _run_mem_slots(mem_slots, tmp_path, "P1", "nom")
+    p1_pes = _run_mem_slots(mem_slots, tmp_path, "P1", "pes")
+    p2_opt = _run_mem_slots(mem_slots, tmp_path, "P2", "opt")
+    p2_nom = _run_mem_slots(mem_slots, tmp_path, "P2", "nom")
+
+    scaled = {"MEM.RED.ROW.3", "MEM.RED.COL.3", "MEM.BIST.2"}
+    assert p0_nom["mem_p1_nom"] == set()
+    assert p1_nom["mem_p1_nom"] == set()
+    assert p1_pes["mem_p1_nom"] == scaled
+    assert p2_opt["mem_p1_nom"] == scaled
+    assert p1_pes["mem_p1_pes"] == set()
+    assert p2_opt["mem_p1_pes"] == set()
+    assert p2_nom["mem_p1_pes"] == scaled
+    assert p2_nom["mem_p2_pes"] == set()
+
+    # Structural rules at block level
+    assert p1_nom["mem_tiny_ok"] == set()
+    assert p1_nom["mem_bare"] == {"MEM.RED.ROW.1", "MEM.RED.COL.1", "MEM.BIST.1"}
+    assert p1_nom["mem_partial_spares"] == {"MEM.RED.ROW.4", "MEM.RED.COL.4"}
+    assert "MEM.RED.ROW.2" in p1_nom["mem_row_out"]
+    assert p1_nom["mem_tgt_hit"] == {"MEM.TGT.1"}
+    assert p1_nom["mem_bist_orphan"] == {"MEM.BIST.3"}
+    assert p1_nom["mem_fuse_bad"] == {"MEM.FUSE.2", "MEM.FUSE.3", "MEM.FUSE.4"}
+    assert p1_nom["mem_fuse_bm3_ok"] == set()
+    assert p1_nom["mem_bist_small_area"] == {"MEM.BIST.4"}
+
+    # Section F is skipped at cell level or when drc_mem=0
+    cell_run = _run_mem_slots(mem_slots, tmp_path, "P1", "nom", level="cell")
+    assert all(v == set() for v in cell_run.values())
+    off_run = _run_mem_slots(mem_slots, tmp_path, "P1", "nom", level="block", drc_mem="0")
+    assert all(v == set() for v in off_run.values())
+
+
+def test_memory_max_bank_area_rule(gds_of, tmp_path):
+    s = Slots(gds_of, pitch_nm=500_000.0)
+    # 410 x 410 um = 168,100 um2 > 160,000 um2 max_array_area_um2
+    memory_macro(s.slot("huge"), w_nm=410_000.0, h_nm=410_000.0, row_h_nm=840.0, col_w_nm=630.0, collar_nm=860.0)
+    path = s.write(tmp_path / "huge.gds")
+    res = run_drc("P1", path, tmp_path / "huge.lyrdb", drc_level="block")
+    assert res.returncode == 0, res.output
+    assert res.rules() == {"MEM.ARR.1"}
 
 
 # ----------------------------------------------------------------------- chip level
@@ -206,8 +440,8 @@ BOTH_PAIRS = ("M12", "V11", "BM3", "BV2")
 TGT = {"XV.TGT.1.M12_V11", "XV.TGT.1.BM3_BV2"}
 
 
-def _chip_rules(tmp_path, gds_of, profile, targets, in_target, level="chip", **knobs):
-    gds = chip(tmp_path / "chip.gds", gds_of, targets, in_target)
+def _chip_rules(tmp_path, gds_of, profile, targets, in_target, level="chip", *, with_memory=False, with_efuse=False, **knobs):
+    gds = chip(tmp_path / "chip.gds", gds_of, targets, in_target, with_memory=with_memory, with_efuse=with_efuse)
     res = run_drc(profile, gds, tmp_path / "chip.lyrdb", drc_level=level, **knobs)
     assert res.returncode == 0, res.output
     return res.rules()
@@ -235,3 +469,8 @@ def test_all_asml_profile_needs_no_targets(tmp_path, gds_of):
 
 def test_target_window_knob(tmp_path, gds_of):
     assert _chip_rules(tmp_path, gds_of, "P1", GRID[:1], BOTH_PAIRS, xv_tgt_dx_um="20000", xv_tgt_dy_um="20000") == set()
+
+
+def test_chip_with_redundant_memory_requires_efuse(tmp_path, gds_of):
+    assert _chip_rules(tmp_path, gds_of, "P1", GRID, BOTH_PAIRS, with_memory=True, with_efuse=False) == {"MEM.FUSE.1"}
+    assert _chip_rules(tmp_path, gds_of, "P1", GRID, BOTH_PAIRS, with_memory=True, with_efuse=True) == set()

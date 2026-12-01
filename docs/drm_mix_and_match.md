@@ -50,6 +50,8 @@ what each one aligns to**.
 | GT2N's fat vias are borderless across the wire, so "more enclosure" is not available | A landed-length rule under a worst-case shift instead of an enclosure on that axis | `OV` rules |
 | A tighter Canon-to-Canon number must not silently loosen rules | Rules only ever grow from the reference; would-be relaxations are reported | delta form |
 | Some constructs are tight on any fleet | A watch list, evaluated in every profile, so they are not blamed on the vendor mix | lint `WATCH` |
+| Sub-resolution DUV and EUV layers split across multiple masks | Explicit mask datatypes (`gds/1..k`), optical same-colour spacing (`2R − w`), mask-to-mask overlay-driven different-colour/stitch rules, and uncoloured odd-cycle checking | `[mpt]`, Section E, lint `MPT` |
+| Memory array yield degrades when cross-vendor overlay grows on power or implant layers | Block/chip rules requiring redundant rows (`REDROW`), redundant columns (`REDCOL`), an `MBIST`/BISR wrapper, overlay-target keepout, and a chip `EFUSE` bank scaled by worst SRAM overlay delta | `[memory]`, Section F, lint `MEM` |
 
 ## 3. Overlay model
 
@@ -155,7 +157,9 @@ The Canon ↔ ASML column is **assumed**. Replace it with fab data when there is
 `<cut>.<metal>.EN.1` enclosure along the wire (delta form) · `<cut>.<metal>.OV.1` landed
 length across the wire after a ±M shift · `<cut>.<metal>.IN.1` the cut is drawn inside the
 metal · `<layer>.W/S/A/G` width, space, area and shape for the layers GT2N's deck does not
-check (V11–RDL, BV2–BRDL) · `XV.TGT.1.<child>_<parent>` target coverage.
+check (V11–RDL, BV2–BRDL) · `XV.TGT.1.<child>_<parent>` target coverage · `<layer>.MP.*`
+DUV/EUV multi-patterning colouring rules (Section E) · `MEM.*` redundant row/column repair,
+MBIST wrapper, and eFuse rules (Section F).
 
 ```
         along the wire (EN)                 across the wire (OV)
@@ -182,6 +186,50 @@ correction. The window is tighter across the slit on the assumption that the
 lens-distortion mismatch between the two vendors varies mostly in that direction. Geometry
 inside a marker is exempt from the layer and via rules.
 
+**DUV/EUV multi-patterning (Section E).** Layers whose single-exposure half pitch falls
+below their bound tool's resolution (`M0`, `V0`, `V1`, `M2`, `V2` on EUV `LELE`; `BV0` on
+DUV ArFi `LELE`; and any `LELE`/`LELELE`/`SADP`/`SAQP` override) carry colouring rules:
+
+- **GDS convention:** datatype `0` stays uncoloured/merged (so GT2N's uncoloured standard
+  cells still work); datatypes `1..k` carry explicit mask colours (`gds/1` Mask A, `gds/2`
+  Mask B, `gds/3` Mask C). Baseline rules run on the union `dt0 + dt1 + ... + dtk`.
+- **Same-colour optical spacing (`<L>.MP.SC.1`):** `max(2 * resolution - w, s)` snapped up
+  to 0.5 nm (`14 nm` for EUV `LELE` on `M0..V2`; `44 nm` for DUV ArFi `LELE` on `BV0`).
+- **Different-colour spacing (`<L>.MP.DC.1`) and line stitch (`<L>.MP.ST.1`):** delta-form
+  rules driven by the mask-to-mask overlay budget `M_mm` (for `LELE`/`LELELE`, two exposures
+  each aligned to `parent` with `S[tool][tool]` and `CDU/2` per mask; for self-aligned
+  `SADP`/`SAQP`, ALD spacer uniformity `spacer_cdu_nm` only). Cuts and spacer layers forbid
+  cross-colour touch/overlap (`<L>.MP.OV.1`); `SADP`/`SAQP` layers additionally require 1D
+  rectangles (`<L>.MP.DIR.1`).
+- **Uncoloured decomposition and signoff (`<L>.MP.ODD.1`, `MIX.1`, `COL.1/2`):** uncoloured
+  shapes on datatype `0` are checked for `k`-colourability of the `< s_same` conflict graph
+  (exact BFS odd-cycle extraction for 2-mask `LELE`; backtracking 3-colourability for
+  `LELELE`), flagged if mixed within `s_same` of pre-coloured shapes (`MIX.1`), and rejected
+  outright under tapeout pre-colouring signoff (`-rd drc_mpt_colored=1`, `COL.1`). Invalid
+  mask datatypes beyond `k` are always flagged (`COL.2`).
+
+**Redundant row/column repair and MBIST wrappers (Section F).** Memory macros are marked
+with `MEMARRAY` (310/0), spare wordline/bitline bands with `REDROW` (311/0) and `REDCOL`
+(312/0), BIST/BISR wrappers with `MBIST` (313/0), and chip-level repair fusebanks with
+`EFUSE` (314/0). At `drc_level=block|chip`:
+
+- Every `MEMARRAY` ≥ 25 µm² must carry full-width `REDROW` (`MEM.RED.ROW.1–4`) and
+  full-height `REDCOL` (`MEM.RED.COL.1–4`) bands, stay ≤ 160,000 µm² per bank (`MEM.ARR.1`),
+  and keep `XVTGT` overlay targets out of the bitcell array (`MEM.TGT.1`, placing targets
+  in the `MBIST` collar or inter-bank channels instead).
+- Every qualifying or repaired array must lie inside an `MBIST` wrapper (`MEM.BIST.1–4`)
+  with ≥ 4 µm² periphery area outside the array and an enclosure collar that grows with the
+  spare count.
+- **Cross-vendor yield scaling:** `MEM.RED.ROW.3`, `MEM.RED.COL.3`, and `MEM.BIST.2` grow
+  with the worst positive overlay margin delta across `sram_layers` (`SRAMVT`, `NSEL`,
+  `PSEL`, `M12`, `BM3`): +1 spare row and +1 spare column per 4 nm of delta, plus +120 nm
+  of MBIST/BISR collar per added spare pair. In `P1` this is neutral at `opt`/`nom` and
+  adds 1 spare row/column at `pes`; in `P2` (implants on Canon) it rises to 3/4/5 spares
+  across `opt`/`nom`/`pes`.
+- At `drc_level=chip`, any chip containing redundant memory arrays must include an `EFUSE`
+  repair fusebank ≥ 1 µm² (`MEM.FUSE.1–2`), separated ≥ 1 µm from `MEMARRAY` (`MEM.FUSE.3`)
+  and fed by a thick programming power rail (`M12` or `BM3`, `MEM.FUSE.4`).
+
 ## 6. Lint
 
 `python -m xv2n lint` runs before every build, and a build refuses a profile with errors.
@@ -195,6 +243,8 @@ inside a marker is exempt from the layer and via rules.
 | `FIT` | overlay-driven rules still fit the wire width and the cell architecture | P2: `NSEL.3` against the `w31` cells |
 | `MARK` | lists the layers that must print the other vendor's marks | |
 | `TGT` | the target window gives enough targets per field | |
+| `MPT` | multi-patterning legality (`SADP` on lines only), unnecessary MPT warnings, and `LELE`/`LELELE` mask-to-mask bridge clearance | `--pattern V0=SADP`, or `LELE` on a tool whose mask-to-mask shift breaks bridge margin |
+| `MEM` | memory bank size vs `XVTGT` target window (given `MEM.TGT.1`) and spare-band fit inside `min_array_area_um2` | bank side > `2 * min(dx, dy)` |
 | `WATCH` | constructs that are tight in every profile | BV0 on the buried rail |
 
 A consequence of `LEAF` worth stating: a Canon island can hand layers back to ASML from the
@@ -214,6 +264,9 @@ klayout -b -r drc/xv2n_P1.lydrc -rd in_gds=chip.gds -rd report_file=chip.lyrdb \
 | `drc_level` | `cell`, `block` (adds rules that only hold after abutment), `chip` (adds `XV.TGT.1`) | `cell` |
 | `drc_mode` | `full`, `route` (skips FEOL / M0 / V0) | `full` |
 | `drc_use_nets` | `1`, `0` | `1` |
+| `drc_mpt` | `1`, `0` (enable/disable Section E multi-patterning checks) | `1` |
+| `drc_mpt_colored` | `0`, `1` (`1` forbids uncoloured dt 0 shapes on MPT layers) | `0` |
+| `drc_mem` | `1`, `0` (enable/disable Section F memory redundancy / MBIST / eFuse checks) | `1` |
 | `xv_tgt_dx_um`, `xv_tgt_dy_um` | target window | from the tech table |
 
 An unknown knob value is an error, not a clean run. KLayout exits 0 when there are

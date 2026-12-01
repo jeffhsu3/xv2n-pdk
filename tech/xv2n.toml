@@ -152,7 +152,7 @@ basis = "assumed"
 # gds:    GDS layer number (datatype 0), identical to GT2N
 # kind:   line | cut | block | marker
 # w, s:   minimum width / space used for the printability lint
-# pattern: SE (default) | LELE | SADP | SAQP, the pitch multiplier for that lint
+# pattern: SE (default) | LELE | LELELE | SADP | SAQP, the pitch multiplier for that lint
 # a_um2:  minimum area, generated as <layer>.A.1 when drc = true
 # size:   cuts only, minimum [x, y]; exact = axes whose size is fixed
 # dir:    routing direction of a line layer (H or V)
@@ -217,7 +217,12 @@ BV3    = { gds = 970,  side = "back",  kind = "cut",   w = 300,  s = 360,  seq =
 BM4    = { gds = 980,  side = "back",  kind = "line",  w = 360,  s = 360,  seq = 470, parent = "BV3",  tool = "krf_asml", dir = "H", drc = true, c2c = 450, a_um2 = 0.2592 }
 BV4    = { gds = 990,  side = "back",  kind = "cut",   w = 300,  s = 360,  seq = 480, parent = "BM4",  tool = "krf_asml", drc = true, size = [1400, 300] }
 BRDL   = { gds = 1000, side = "back",  kind = "line",  w = 1600, s = 1600, seq = 490, parent = "BV4",  tool = "krf_asml", dir = "V", drc = true }
-XVTGT  = { gds = 300,  side = "front", kind = "marker" }
+XVTGT    = { gds = 300,  side = "front", kind = "marker" }
+MEMARRAY = { gds = 310,  side = "front", kind = "marker" }
+REDROW   = { gds = 311,  side = "front", kind = "marker" }
+REDCOL   = { gds = 312,  side = "front", kind = "marker" }
+MBIST    = { gds = 313,  side = "front", kind = "marker" }
+EFUSE    = { gds = 314,  side = "front", kind = "marker" }
 
 # ----------------------------------------------------------------------------- vias
 # One entry per cut between two metals. For each metal the generator emits
@@ -356,6 +361,44 @@ dy_um = 5500.0
 min_per_field = 12
 kinds = ["line", "cut"]
 basis = "assumed"
+
+# --------------------------------------------------------- DUV/EUV multi-patterning
+# Colouring rules for every layer whose pattern != "SE" (EUV LELE on M0/V0/V1/M2/V2;
+# DUV ArFi LELE on BV0; plus any layer rebound with LELE/LELELE/SADP/SAQP).
+# Datatype 0 holds uncoloured / merged geometry (GT2N backward-compatible);
+# mask_datatypes[0..k-1] hold explicit mask colours (Mask A = gds/1, Mask B = gds/2, ...).
+[mpt]
+mask_datatypes = [1, 2, 3, 4]
+min_bridge_nm = 6.0          # minimum dielectric space surviving a mask-to-mask shift (LELE/LELELE)
+stitch_min_nm = 16.0         # minimum overlap for an explicit LELE/LELELE line stitch (reference; delta-scaled)
+spacer_cdu_nm = 1.0          # 3-sigma ALD spacer thickness uniformity for self-aligned SADP/SAQP
+basis = "assumed: single-mask spacing from 2*resolution - w; mask-to-mask overlay from tool-pair model; bridge, stitch and spacer floors assumed"
+
+# -------------------------------------------------- memory redundancy & BIST wrapper
+# Design-for-yield / test rules for memory macros (MEMARRAY) at block and chip level.
+# Spare row/column counts and MBIST/BISR collar width scale up with the worst positive
+# overlay margin delta across `sram_layers` (bitcell implants and thick power metals).
+[memory]
+array_marker = "MEMARRAY"
+row_marker = "REDROW"
+col_marker = "REDCOL"
+bist_marker = "MBIST"
+fuse_marker = "EFUSE"
+min_array_area_um2 = 25.0        # arrays >= this area require row/column redundancy and an MBIST wrapper
+max_array_area_um2 = 160000.0    # maximum single un-banked array area (400 x 400 um)
+bitcell_row_pitch_nm = 168.0     # 2 nm bitcell wordline pitch (2 x 84 nm cell height, assumed)
+bitcell_col_pitch_nm = 126.0     # 2 nm bitcell bitline pitch (3 x 42 nm gate pitch, assumed)
+base_spare_rows = 2              # minimum redundant rows in the reference profile
+base_spare_cols = 2              # minimum redundant columns in the reference profile
+extra_spare_per_nm = 4.0         # +1 spare row and +1 spare col per this many nm of worst SRAM overlay delta
+sram_layers = ["SRAMVT", "NSEL", "PSEL", "M12", "BM3"]
+bist_collar_nm = 500.0           # base MBIST/BISR periphery enclosure around MEMARRAY
+bist_collar_per_spare_nm = 120.0 # extra collar per added spare row/column pair (repair muxes & registers)
+bist_min_area_um2 = 4.0          # minimum MBIST wrapper logic area outside MEMARRAY
+fuse_min_area_um2 = 1.0          # minimum chip-level EFUSE repair fusebank area
+fuse_power_layers = ["M12", "BM3"]
+fuse_keepout_nm = 1000.0         # minimum EFUSE blow-zone separation from MEMARRAY
+basis = "assumed: 2 nm bitcell pitches scaled from GT2N 42 nm gate pitch; redundancy count and BISR collar growth with cross-vendor overlay delta invented for XV2N"
 
 # -------------------------------------------------------------------------- profiles
 # A profile rebinds layers to tools; anything not listed keeps its reference binding.

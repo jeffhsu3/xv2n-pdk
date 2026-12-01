@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from xml.sax.saxutils import escape
 
-from .schema import Profile, Tech
+from .schema import PATTERN_MULT, Profile, Tech
 
 # One hue per tool; anything not listed falls back to grey.
 COLORS = {"euv": "#9a4dff", "arfi": "#2f7fe0", "krf_asml": "#1e9e55", "krf_canon": "#e0452f"}
+MPT_COLORS = ("#ff9900", "#00b8d9", "#e91e63", "#8bc34a")
 MARKER_COLOR = "#909090"
 PATTERNS = ("I5", "I9", "I4", "I8", "I6", "I10", "I2", "I11")  # KLayout built-in stipples
 
@@ -53,6 +54,27 @@ def render(tech: Tech, profile: Profile) -> str:
 
     for name, tool in tech.tools.items():
         group(f"{name}: {tool.vendor} {tool.model}", COLORS.get(name, MARKER_COLOR), groups[name])
+
+    mpt_layers = sorted((l for l in tech.layers.values() if l.printed and profile.pattern(l.name) != "SE"), key=lambda l: (l.seq, l.gds))
+    if mpt_layers:
+        out.append(" <properties>")
+        out.extend(_leaf("mpt: multi-patterning masks", "*/*@*", MPT_COLORS[0], "I1", "  "))
+        dts = tech.mpt.mask_datatypes
+        for i, l in enumerate(mpt_layers):
+            k = PATTERN_MULT[profile.pattern(l.name)]
+            for ci in range(k):
+                dt = dts[ci]
+                out.append("  <group-members>")
+                out.extend(_leaf(
+                    f"{l.name}:C{ci + 1} {l.gds}/{dt}",
+                    f"{l.gds}/{dt}@1",
+                    MPT_COLORS[ci % len(MPT_COLORS)],
+                    PATTERNS[(i + ci) % len(PATTERNS)],
+                    "   ",
+                ))
+                out.append("  </group-members>")
+        out.append(" </properties>")
+
     group("markers", MARKER_COLOR, markers)
     out += [" <name/>", "</layer-properties>", ""]
     return "\n".join(out)

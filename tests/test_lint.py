@@ -96,6 +96,41 @@ def test_common_mode_watch_is_not_blamed_on_the_vendor_mix(tech):
         assert "same in the reference profile" in watch[0].message
 
 
+def test_mpt_lint_catches_illegal_spacer_and_bridge_margin(tech, raw):
+    # Spacer patterning is forbidden on cut layers and directionless layers
+    bad_cut = lint.errors(lint.run(tech.with_pattern("P1", V0="SADP"), "P1"))
+    assert "MPT" in codes(bad_cut)
+    bad_dir = lint.errors(lint.run(tech.with_pattern("P1", GATE="SADP"), "P1"))
+    assert "MPT" in codes(bad_dir)
+
+    # Unnecessary MPT on a relaxed layer warns
+    unneeded = lint.run(tech.with_pattern("P1", M12="LELE"), "P1")
+    assert lint.errors(unneeded) == []
+    assert "MPT" in codes(unneeded, lint.WARN)
+
+    # Valid DUV ArFi SADP trade-off on M4 passes both PRINT and MPT without errors
+    sadp = tech.with_binding("P1", M4="arfi").with_pattern("P1", M4="SADP")
+    assert lint.errors(lint.run(sadp, "P1")) == []
+
+    # Tight bridge clearance fails MPT when mask-to-mask shift exceeds remaining dielectric
+    raw["mpt"]["min_bridge_nm"] = 11.0  # M0 space 12 - M_mm 2.32 = 9.68 < 11
+    bad_bridge = lint.errors(lint.run(schema.parse(raw), "P1"))
+    assert "MPT" in codes(bad_bridge)
+
+
+def test_memory_lint_checks_target_window_and_spare_fit(raw):
+    # A bank wider than 2 * min(dx_um, dy_um) cannot satisfy both XV.TGT.1 and MEM.TGT.1
+    raw["memory"]["max_array_area_um2"] = 50_000_000.0  # ~7071 um square > 6500 um
+    t = schema.parse(raw)
+    assert "MEM" in codes(lint.run(t, "P1"))
+    assert "MEM" not in codes(lint.run(t, "P0"))  # P0 has no cross-vendor target rules
+
+    # Minimum array too tiny for the required spare row band fails MEM
+    raw["memory"]["max_array_area_um2"] = 160_000.0
+    raw["memory"]["min_array_area_um2"] = 0.25  # 500 nm side, half = 250 nm < 336 nm spare rows
+    assert "MEM" in codes(lint.run(schema.parse(raw), "P1"))
+
+
 @pytest.mark.parametrize(
     "mutate,message",
     [
@@ -109,6 +144,12 @@ def test_common_mode_watch_is_not_blamed_on_the_vendor_mix(tech):
         (lambda r: r["meta"].update(default_corner="typ"), "default_corner"),
         (lambda r: r["layers"]["V12"].pop("size"), "needs size"),
         (lambda r: r["architecture"]["flavors"]["w13"].pop("implant_room_nm"), "implant_room_nm"),
+        (lambda r: r["mpt"].update(mask_datatypes=[1, 2]), "mask_datatypes"),
+        (lambda r: r["mpt"].update(stitch_min_nm=16.3), "off the 0.5 nm grid"),
+        (lambda r: r["memory"].update(array_marker="M12"), "must name a marker layer"),
+        (lambda r: r["memory"].update(max_array_area_um2=10.0), "min_array_area_um2"),
+        (lambda r: r["memory"].update(fuse_power_layers=["V12"]), "must be a line layer"),
+        (lambda r: r["profiles"]["P1"].update(pattern={"M12": "BOGUS"}), "unknown pattern"),
     ],
 )
 def test_malformed_tech_table_is_rejected(raw, mutate, message):

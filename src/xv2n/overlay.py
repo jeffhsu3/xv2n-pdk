@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .schema import Profile, Tech
+from .schema import SPACER_MPT, Profile, Tech
 from .units import rss
 
 
@@ -57,7 +57,20 @@ class Budget:
         return rss(self.r_path, self.bond, self.half_cdu_a, self.half_cdu_b)
 
     def explain(self) -> list[str]:
-        hops = " -> ".join([self.path[0].child] + [e.parent for e in self.path]) if self.path else self.a
+        if self.a == self.b and not self.path and self.s_pair == 0.0:
+            return [
+                f"self-aligned spacer ({self.a}): spacer CDU = {self.ovl:.2f}",
+                f"margin M = {self.margin:.2f}",
+            ]
+        if self.a == self.b and self.path:
+            if len(self.path) == 2 and self.path[0].parent == self.path[1].parent:
+                hops = f"{self.a}[mask1] -> {self.path[0].parent} <- {self.a}[mask2]"
+            else:
+                hops = f"{self.a}[mask2] -> {self.a}[mask1]"
+        elif self.path:
+            hops = " -> ".join([self.path[0].child] + [e.parent for e in self.path])
+        else:
+            hops = self.a
         lines = [
             f"S[{self.tool_a}][{self.tool_b}] = {self.s_pair:.2f} ({self.corner})",
             f"alignment path {hops}: random = {self.r_path:.2f}"
@@ -114,6 +127,50 @@ def budget(tech: Tech, profile: Profile, a: str, b: str, corner: str) -> Budget:
     ovl = rss(s_pair, r_path, bond)
     ha, hb = tech.tools[ta].cdu_nm / 2, tech.tools[tb].cdu_nm / 2
     return Budget(a, b, ta, tb, corner, s_pair, edges, r_path, bond, ovl, ha, hb, rss(ovl, ha, hb))
+
+
+def mpt_budget(tech: Tech, profile: Profile, layer: str, corner: str, scheme: str | None = None) -> Budget:
+    """Mask-to-mask overlay budget between two exposures of a multi-patterned layer.
+
+    LELE / LELELE exposures each align to the layer's alignment parent (two alignment
+    edges) and pay the tool's own matched-machine S[tool][tool] plus CDU/2 per mask.
+    SADP / SAQP adjacent edges are defined by a self-aligned ALD spacer, so they carry
+    only the spacer uniformity term rather than scanner-to-scanner overlay.
+    """
+    tool = profile.binding[layer]
+    pat = scheme or profile.pattern(layer)
+    if pat in SPACER_MPT:
+        sc = tech.mpt.spacer_cdu_nm
+        return Budget(layer, layer, tool, tool, corner, 0.0, (), 0.0, 0.0, sc, 0.0, 0.0, sc)
+    l = tech.layers[layer]
+    if l.parent:
+        e = edge(tech, profile, layer)
+        edges: tuple[Edge, ...] = (e, e)
+    else:
+        r = rss(tech.tools[tool].align_random_nm, tech.backside_edge_nm if l.side == "back" else 0.0)
+        edges = (Edge(layer, layer, tool, tool, r, False),)
+    s_pair = tech.s(tool, tool, corner)
+    r_path = rss(*(e.random_nm for e in edges))
+    ovl = rss(s_pair, r_path)
+    hc = tech.tools[tool].cdu_nm / 2
+    return Budget(layer, layer, tool, tool, corner, s_pair, edges, r_path, 0.0, ovl, hc, hc, rss(ovl, hc, hc))
+
+
+def sram_overlay_delta(tech: Tech, profile: Profile, corner: str) -> tuple[float, str, Budget | None, Budget | None]:
+    """Worst positive overlay margin delta across tech.memory.sram_layers against their parents."""
+    ref = tech.profile(tech.reference_profile)
+    worst = 0.0
+    worst_layer = ""
+    worst_b: Budget | None = None
+    worst_b0: Budget | None = None
+    for name in tech.memory.sram_layers:
+        parent = tech.layers[name].parent
+        b = budget(tech, profile, name, parent, corner)
+        b0 = budget(tech, ref, name, parent, corner)
+        delta = b.margin - b0.margin
+        if delta > worst:
+            worst, worst_layer, worst_b, worst_b0 = delta, name, b, b0
+    return worst, worst_layer, worst_b, worst_b0
 
 
 def s_for_margin(b: Budget, margin: float) -> float | None:

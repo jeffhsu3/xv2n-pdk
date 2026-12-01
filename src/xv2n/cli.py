@@ -13,14 +13,23 @@ from .units import fmt
 
 def _lint(tech: schema.Tech, args) -> int:
     names = list(tech.profiles) if args.all else [args.profile or tech.default_profile]
-    if args.bind:
+    if args.bind or args.pattern:
         if args.all:
-            raise schema.TechError("--bind applies to one profile; drop --all")
-        pairs = dict(b.split("=", 1) for b in args.bind if "=" in b)
-        if len(pairs) != len(args.bind):
-            raise schema.TechError("--bind takes LAYER=TOOL")
-        tech = tech.with_binding(names[0], **pairs)
-        print(f"what-if: {names[0]} with " + ", ".join(f"{k} on {v}" for k, v in pairs.items()))
+            raise schema.TechError("--bind / --pattern apply to one profile; drop --all")
+        notes: list[str] = []
+        if args.bind:
+            pairs = dict(b.split("=", 1) for b in args.bind if "=" in b)
+            if len(pairs) != len(args.bind):
+                raise schema.TechError("--bind takes LAYER=TOOL")
+            tech = tech.with_binding(names[0], **pairs)
+            notes += [f"{k} on {v}" for k, v in pairs.items()]
+        if args.pattern:
+            pats = dict(p.split("=", 1) for p in args.pattern if "=" in p)
+            if len(pats) != len(args.pattern):
+                raise schema.TechError("--pattern takes LAYER=SCHEME")
+            tech = tech.with_pattern(names[0], **pats)
+            notes += [f"{k} as {v}" for k, v in pats.items()]
+        print(f"what-if: {names[0]} with " + ", ".join(notes))
     failed = False
     for name in names:
         findings = lint.run(tech, name)
@@ -56,10 +65,15 @@ def _build(tech: schema.Tech, root: Path, args) -> int:
 
 def _rules(tech: schema.Tech, args) -> int:
     rs = rules.build(tech, args.profile or tech.default_profile)
-    width = max(len(r.id) for r in rs.overlay_rules())
+    ov = rs.overlay_rules()
+    mem = rs.corner_memory_rules()
+    width = max(len(r.id) for r in [*ov, *mem])
     print(f"{'rule':<{width}}  form   " + "  ".join(f"{c:>6}" for c in tech.corners))
-    for r in rs.overlay_rules():
+    for r in ov:
         print(f"{r.id:<{width}}  {r.form:<5}  " + "  ".join(f"{fmt(r.values[c]):>6}" for c in tech.corners))
+    for r in mem:
+        assert r.values is not None
+        print(f"{r.id:<{width}}  {'mem':<5}  " + "  ".join(f"{fmt(r.values[c]):>6}" for c in tech.corners))
     return 0
 
 
@@ -86,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profile")
     p.add_argument("--all", action="store_true", help="every profile")
     p.add_argument("--bind", action="append", metavar="LAYER=TOOL", help="what-if: rebind a layer before linting (repeatable)")
+    p.add_argument("--pattern", action="append", metavar="LAYER=SCHEME", help="what-if: override a layer's multi-patterning scheme (repeatable)")
 
     p = sub.add_parser("build", help="regenerate DRC decks, layer views and docs")
     p.add_argument("--check", action="store_true", help="write nothing; fail if a generated file is stale")

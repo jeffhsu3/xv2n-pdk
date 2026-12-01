@@ -2,7 +2,7 @@
 
 # XV2N: what is sourced and what is invented
 
-XV2N is a fictional process. Overlay figures are 3-sigma in nm. Tech digest `eebe088f37fb`.
+XV2N is a fictional process. Overlay figures are 3-sigma in nm. Tech digest `3004f6d4e32f`.
 
 ## Exposure tools
 
@@ -38,3 +38,28 @@ XV2N is a fictional process. Overlay figures are 3-sigma in nm. Tech digest `eeb
 ## Cross-vendor overlay targets
 
 Marker layer `XVTGT` (300/0); window 3250 × 5500 µm (across slit × along scan), i.e. 12 targets per full field; minimum 12. Basis: assumed.
+
+## DUV/EUV multi-patterning
+
+| parameter | value | meaning |
+|---|---|---|
+| mask datatypes | 1, 2, 3, 4 | GDS datatypes for explicit colours (dt 0 stays uncoloured / merged) |
+| min bridge clearance | 6 nm | minimum dielectric space surviving a LELE/LELELE mask-to-mask shift |
+| min line stitch | 16 nm | reference LELE/LELELE line stitch overlap (delta-scaled by mask-to-mask M) |
+| spacer CDU | 1 nm | 3-sigma ALD spacer uniformity for self-aligned SADP/SAQP |
+
+Basis: assumed: single-mask spacing from 2*resolution - w; mask-to-mask overlay from tool-pair model; bridge, stitch and spacer floors assumed.
+
+## Memory redundancy, MBIST wrapper, and eFuse repair
+
+| parameter | value | meaning |
+|---|---|---|
+| markers | `MEMARRAY` (310/0), `REDROW` (311/0), `REDCOL` (312/0), `MBIST` (313/0), `EFUSE` (314/0) | GDS marker layers for array, spare rows/cols, MBIST wrapper, and eFuse |
+| array area bounds | 25 – 160000 µm² | threshold requiring redundancy/MBIST and max un-banked array area |
+| bitcell pitches | 168 nm row / 126 nm col | wordline and bitline pitch per spare row / column |
+| base spares | 2 rows, 2 cols | reference-profile spare rows and columns |
+| overlay scaling | +1 row & col per 4 nm | driven by worst positive margin delta across SRAMVT, NSEL, PSEL, M12, BM3 |
+| MBIST collar | 500 nm + 120 nm/spare; >= 4 µm² | periphery enclosure and logic area outside MEMARRAY |
+| eFuse bank | >= 1 µm², keepout 1000 nm, power on M12/BM3 | chip-level repair fusebank and high-current programming rail |
+
+Basis: assumed: 2 nm bitcell pitches scaled from GT2N 42 nm gate pitch; redundancy count and BISR collar growth with cross-vendor overlay delta invented for XV2N.
