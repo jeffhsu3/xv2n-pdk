@@ -10,8 +10,6 @@ Everything here is heavy speculation. Canon's announced figures and ASML's publi
 marked; the Canon-to-ASML matched overlay, for which no public figure exists, is
 an assumption with three corners. See `docs/generated/assumptions.md`.
 
-In addition to the 
-
 ## Quick start
 
 ```
@@ -22,8 +20,12 @@ uv run python -m xv2n explain V11.M12.EN.1  # where one number comes from
 uv run python -m xv2n build                 # regenerate decks, layer views, reports
 uv run pytest                               # needs klayout on PATH for the DRC tests
 
+# Run DRC with KLayout:
 klayout -b -r drc/xv2n_P1.lydrc -rd in_gds=chip.gds -rd report_file=chip.lyrdb \
         -rd xv_corner=nom -rd drc_level=chip
+
+# Or run DRC with gdscheck (standalone Rust checker, `xv2n` branch):
+gdscheck run --process xv2n --suite chip --topcell TOP --input chip.gds --report chip.lyrdb
 ```
 
 Try a bad assignment:
@@ -62,6 +64,80 @@ MBIST wrapper, and eFuse repair checks (`MEM.RED/ARR/TGT/BIST/FUSE`).
 
 `docs/drm_mix_and_match.md` explains the mechanisms; `docs/generated/P1.md` has the full
 budget, rule table, alignment tree and mark plan for the default profile.
+
+## Multi-patterning and colourable rules
+
+Layers whose single-exposure half pitch falls below their bound tool's resolution carry
+Section E multi-patterning colouring rules (`M0`, `V0`, `V1`, `M2`, `V2` on ASML EUV 2-mask
+`LELE`; `BV0` on ASML DUV ArFi 2-mask `LELE`; plus `LELELE`/`SADP`/`SAQP` overrides via
+`python -m xv2n lint --pattern`):
+
+- **GDS mask datatypes:** datatype `0` holds uncoloured/merged geometry (so GT2N's
+  uncoloured standard cells work unchanged); datatypes `1..k` hold explicit mask colours
+  (`1` = Mask A, `2` = Mask B, `3` = Mask C). Baseline geometry rules and connectivity run
+  on the physical union `dt 0 + dt 1..k`. Shapes inside `XVTGT` (`300/0`) are metrology and
+  exempt.
+- **Colourable / odd-cycle checking (`<L>.MP.ODD.1`):** on uncoloured datatype `0` shapes,
+  both KLayout (`xv_mp_uncolorable`) and `gdscheck` (`check: colorable`) build the
+  Euclidean conflict graph of merged regions separated by `< s_same` (`14 nm` for EUV
+  `LELE` on `M0`–`V2`; `44 nm` for DUV ArFi `LELE` on `BV0`) and verify `k`-colourability:
+  - For 2-mask `LELE` (`colors: 2`), exact BFS bipartiteness checking traces any odd cycle
+    back to its lowest common ancestor and flags only the odd-cycle polygons (so a 3-track
+    alternating ladder passes, while a 3-cycle or 5-cycle fails).
+  - For 3-mask `LELELE` (`colors: 3`), connected components with more than `k` shapes are
+    solved by degree-ordered backtracking and uncolourable components are flagged.
+- **Explicit mask & signoff rules:**
+  - `<L>.MP.SC.1` — same-colour optical spacing (`>= 14 nm` EUV, `>= 44 nm` ArFi).
+  - `<L>.MP.DC.1` — different-colour spacing driven by mask-to-mask overlay (`>= 12 nm`
+    EUV, `>= 32 nm` ArFi).
+  - `<L>.MP.ST.1` — `LELE` line stitch overlap (`M0`, `M2`: `>= 16 nm` along the wire and
+    `>= 12 nm` across; zero-overlap kissing stitches forbidden).
+  - `<L>.MP.OV.1` — different-colour touch/overlap forbidden on cuts (`V0`, `V1`, `V2`,
+    `BV0`) and spacer layers.
+  - `<L>.MP.MIX.1` — uncoloured (`dt 0`) shapes may not touch or sit within `s_same` of
+    pre-coloured (`dt 1..k`) shapes.
+  - `<L>.MP.COL.1` / `<L>.MP.COL.2` — `COL.2` always forbids invalid mask datatypes beyond
+    `k` (e.g. `dt 3..4` on 2-mask `LELE`); `COL.1` forbids any uncoloured `dt 0` shape
+    under strict pre-colouring signoff (`-rd drc_mpt_colored=1` in KLayout or
+    `--suite mpt_colored` in `gdscheck`).
+  - `<L>.MP.DIR.1` — 1D rectangle requirement on `SADP`/`SAQP` spacer layers.
+
+## DRC checkers: KLayout and `gdscheck`
+
+XV2N decks can be run with either **KLayout** (generated `.lydrc` decks in this repo) or
+**[`gdscheck`](https://github.com/jeffhsu3/gdscheck)** (on the `xv2n` branch, a standalone
+Rust DRC engine that embeds `xv2n` natively, requires no KLayout runtime, and writes
+KLayout-compatible `.lyrdb` marker reports):
+
+| Mode | KLayout | `gdscheck` (`--process xv2n`) |
+|---|---|---|
+| Default P1 nominal (block) | `drc/xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=block` | `--suite main` (or `--suite p1_nom`) |
+| Profile P0 all-ASML reference | `drc/xv2n_P0.lydrc -rd drc_level=block` | `--suite p0` |
+| P1 / P2 overlay corners (block) | `drc/xv2n_{P1,P2}.lydrc -rd xv_corner={opt,nom,pes} -rd drc_level=block` | `--suite p1_{opt,nom,pes}` / `--suite p2_{opt,nom,pes}` |
+| Standard-cell level | `-rd drc_level=cell` | `--suite cell`, `cell_p0`, `cell_p2_{opt,nom,pes}` |
+| Chip level (`XV.TGT.1`, `MEM.FUSE.1`) | `drc/xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=chip` | `--suite chip` |
+| Multi-patterning only / strict signoff | `-rd drc_mpt=1` / `-rd drc_mpt_colored=1` | `--suite mpt` / `--suite mpt_colored` |
+| Memory redundancy & MBIST only | `-rd drc_mem=1 -rd drc_level=block` | `--suite memory` |
+
+Example `gdscheck` commands:
+
+```bash
+gdscheck list-suites --process xv2n
+gdscheck run --process xv2n --suite p1_nom      --topcell TOP --input block.gds --report block.lyrdb
+gdscheck run --process xv2n --suite cell_p2_nom --topcell INV --input cell.gds  --report cell.lyrdb
+gdscheck run --process xv2n --suite mpt_colored --topcell TOP --input color.gds --report mpt.lyrdb
+gdscheck run --process xv2n --suite chip        --topcell TOP --input chip.gds  --report chip.lyrdb
+```
+
+## Example OpenROAD-routed layout
+
+`OpenROAD-flow-scripts` (`xv2n` branch) runs full RTL-to-GDSII on XV2N with Canon KrF
+`BM3` backside power stripes connected through cross-vendor ASML ArFi `BV2` vias. Below is
+a routed 128-bit AES core (`aes_cipher_top`, Profile P1 nominal, 74,267 standard cells,
+41.7 × 41.7 µm die, 3.65M flattened shapes, 0 DRT errors, and 0 violations across all 483
+XV2N rules in `gdscheck`, including `MP.ODD.1` 2-colourability checks):
+
+![XV2N Profile P1 OpenROAD-routed AES-128 core layout showing the full 41.7 x 41.7 um die and a 5.0 x 5.0 um detail crop of Canon KrF orange BM3 backside power stripes and ASML ArFi cyan BV2 cross-vendor via cuts over ASML EUV M0-M9 routing.](docs/assets/xv2n-aes-layout.png)
 
 ## Layout
 
