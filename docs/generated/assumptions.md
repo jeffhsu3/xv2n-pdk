@@ -2,7 +2,7 @@
 
 # XV2N: what is sourced and what is invented
 
-XV2N is a fictional process. Overlay figures are 3-sigma in nm. Tech digest `3004f6d4e32f`.
+XV2N is a fictional process. Overlay figures are 3-sigma in nm. Tech digest `1b392f3de93b`.
 
 ## Exposure tools
 

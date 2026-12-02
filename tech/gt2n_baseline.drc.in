@@ -163,8 +163,8 @@ if full_mode
   v0.not_inside(m0).output("V0.4", "V0.4 : V0 must not be outside M0")
   v0.not_inside(m1).output("V0.5", "V0.5 : V0 must not be outside M1")
   v0.space(18.nm, euclidian, projecting < 1.dbu).output("V0.6", "V0.6 : V0 corner-to-corner spacing >= 18 nm")
-  v0.not_interacting(m1.enclosing(v0, 1.dbu, projection, two_opposite_sides_allowed).edges).output("V0.7", "V0.7 : Vertical edges of V0 should align with M1")
-  v0.not_interacting(m0.enclosing(v0, 1.dbu, projection, two_opposite_sides_allowed).edges).output("V0.8", "V0.8 : Horizontal edges of V0 should align with M0")
+  (v0.edges.with_angle(90) - m1.edges.with_angle(90)).output("V0.7", "V0.7 : Vertical edges of V0 should align with M1")
+  (v0.edges.with_angle(0) - m0.edges.with_angle(0)).output("V0.8", "V0.8 : Horizontal edges of V0 should align with M0")
   m0.enclosing(v0, 4.nm, projection).with_angle(90).output("V0.M0.1", "V0.M0.1 : V0 enclosure by M0 in horizontal direction >= 4 nm")
   m1.enclosing(v0, 4.nm, projection).with_angle(0).output("V0.M1.1", "V0.M1.1 : V0 enclosure by M1 in vertical direction >= 4 nm")
 end
@@ -201,8 +201,8 @@ end
   dir = { 0 => "vertical", 90 => "horizontal" }
   v.width(w.nm, projection).with_angle(90).output("#{name}.1", "#{name}.1 : Horizontal width of #{name} >= #{w} nm")
   v.width(h.nm, projection).with_angle(0).output("#{name}.2", "#{name}.2 : Vertical height of #{name} >= #{h} nm")
-  v.not_interacting(vert_metal.enclosing(v, 1.dbu, projection, two_opposite_sides_allowed).edges).output("#{name}.3", "#{name}.3 : Vertical edges of #{name} should align with #{vert_name}")
-  v.not_interacting(horz_metal.enclosing(v, 1.dbu, projection, two_opposite_sides_allowed).edges).output("#{name}.4", "#{name}.4 : Horizontal edges of #{name} should align with #{horz_name}")
+  (v.edges.with_angle(90) - vert_metal.edges.with_angle(90)).output("#{name}.3", "#{name}.3 : Vertical edges of #{name} should align with #{vert_name}")
+  (v.edges.with_angle(0) - horz_metal.edges.with_angle(0)).output("#{name}.4", "#{name}.4 : Horizontal edges of #{name} should align with #{horz_name}")
   v.space(c2c.nm, euclidian, projecting < 1.dbu).output("#{name}.6", "#{name}.6 : #{name} corner-to-corner spacing >= #{c2c} nm")
   v.not_inside(lo).output("#{name}.7", "#{name}.7 : #{name} must be inside #{lo_name}")
   v.not_inside(up).output("#{name}.8", "#{name}.8 : #{name} must be inside #{up_name}")

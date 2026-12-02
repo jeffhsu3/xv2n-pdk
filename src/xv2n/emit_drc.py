@@ -79,6 +79,11 @@ else
   topcell.empty? ? source(in_gds) : source(in_gds, topcell)
   report("{name} DRC {profile} #{{xv_corner}}", report_file)
 end
+# Measure on a grid which represents both the layout coordinates and the PDK rules.
+# GDS stores its unit as a floating-point number; ignore roundoff in the unit ratio.
+rule_dbu = {rule_dbu_um}
+unit_ratio = (source.layout.dbu / rule_dbu).rationalize(1e-10)
+dbu(rule_dbu / unit_ratio.denominator)
 deep
 threads(($drc_threads || "1").to_i)
 log("{name} DRC profile={profile} corner=#{{xv_corner}} level=#{{drc_level}} mode=#{{drc_mode}} nets=#{{use_nets}} mpt=#{{use_mpt}} mpt_col=#{{mpt_colored}} mem=#{{use_mem}} tech={digest}")
@@ -229,7 +234,7 @@ def _section_d(tech: Tech, rs: RuleSet) -> list[str]:
         a, b = t.child.lower(), t.parent.lower()
         out.append(f"  # {t.child} [{t.tool_child}] aligns to {t.parent} [{t.tool_parent}]")
         out.append(
-            f'  (chip - {marker}.interacting({a}).interacting({b}).sized(tgt_dx.um, tgt_dy.um))'
+            f'  (chip - {marker}.covering({a}).covering({b}).sized(tgt_dx.um, tgt_dy.um))'
             f'.output("{t.id}", "{t.id} : no {t.child}/{t.parent} overlay target within #{{tgt_dx}} x #{{tgt_dy}} um")'
         )
     out.append("else")
@@ -370,6 +375,7 @@ def _section_e(tech: Tech, rs: RuleSet) -> list[str]:
         tool = tech.tools[rs.profile.binding[layer_name]]
         scheme = rs.profile.pattern(layer_name)
         k = PATTERN_MULT[scheme]
+        same_space = next(r.value for r in lrules if r.check == "same_color")
         c_vars = [f"{v}_c{i}_d" for i in range(1, k + 1)]
         pairs = [(c_vars[i], c_vars[j]) for i in range(k) for j in range(i + 1, k)]
         is_local = layer_name in ("M0", "V0")
@@ -397,8 +403,11 @@ def _section_e(tech: Tech, rs: RuleSet) -> list[str]:
                     expr = " + ".join(f"({a} - {b}).separation({b} - {a}, {key}.nm, euclidian)" for a, b in pairs)
                 else:
                     expr = " + ".join(f"{a}.separation({b}, {key}.nm, euclidian)" for a, b in pairs)
+                # Even two uncoloured regions cannot be assigned masks below both limits.
+                expr += f" + {v}_raw_d.isolated([{fmt(same_space)}, {key}].min.nm, euclidian)"
                 out.append(
-                    f'{ind}({expr}).output("{r.id}", "{r.id} : {layer_name} different-colour spacing >= #{{{key}}} nm [{tool.name} {scheme}]")'
+                    f'{ind}({expr}).output("{r.id}", "{r.id} : {layer_name} different-colour spacing >= #{{{key}}} nm, '
+                    f'uncoloured spacing >= #{{[{fmt(same_space)}, {key}].min}} nm [{tool.name} {scheme}]")'
                 )
             elif r.check == "stitch":
                 assert r.overlay_rule is not None
@@ -552,6 +561,7 @@ def render(tech: Tech, rs: RuleSet, baseline: str) -> str:
         name=tech.name,
         profile=p.name,
         default_corner=tech.default_corner,
+        rule_dbu_um=tech.dbu_nm / 1000,
         dx=tech.target.dx_um,
         dy=tech.target.dy_um,
         table=_ruby_table(tech, rs),

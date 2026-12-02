@@ -1,4 +1,4 @@
-"""Test layouts, built with gdstk. Dimensions are nm; GDS is written on the 0.5 nm grid.
+"""Test layouts, built with gdstk. Dimensions are nm; the default GDS grid is 0.5 nm.
 
 `Slots` puts independent test structures in one flat GDS, one per slot on a coarse row, so a
 single DRC run covers them all and each marker maps back to its slot by x coordinate.
@@ -25,16 +25,18 @@ class Slot:
 
 
 class Slots:
-    def __init__(self, gds_of: dict[str, int], pitch_nm: float = PITCH_NM):
+    def __init__(self, gds_of: dict[str, int], pitch_nm: float = PITCH_NM, *, dbu_nm: float = 0.5):
         self.gds_of = gds_of
         self.pitch_nm = pitch_nm
-        self.lib = gdstk.Library(unit=1e-6, precision=5e-10)
+        self.dbu_nm = dbu_nm
+        self.lib = gdstk.Library(unit=1e-6, precision=dbu_nm * 1e-9)
         self.top = self.lib.new_cell("TOP")
         self.names: list[str] = []
 
     def rect(self, layer: str, x0: float, y0: float, x1: float, y1: float, *, datatype: int = 0) -> None:
         for v in (x0, y0, x1, y1):
-            assert abs(v * 2 - round(v * 2)) < 1e-6, f"{v} nm is off the 0.5 nm grid"
+            units = v / self.dbu_nm
+            assert abs(units - round(units)) < 1e-6, f"{v} nm is off the {self.dbu_nm} nm grid"
         self.top.add(gdstk.rectangle((x0 / 1000, y0 / 1000), (x1 / 1000, y1 / 1000), layer=self.gds_of[layer], datatype=datatype))
 
     def slot(self, name: str) -> Slot:

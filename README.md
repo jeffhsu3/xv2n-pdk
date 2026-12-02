@@ -80,7 +80,10 @@ Section E multi-patterning colouring rules (`M0`, `V0`, `V1`, `M2`, `V2` on ASML
 - **Colourable / odd-cycle checking (`<L>.MP.ODD.1`):** on uncoloured datatype `0` shapes,
   both KLayout (`xv_mp_uncolorable`) and `gdscheck` (`check: colorable`) build the
   Euclidean conflict graph of merged regions separated by `< s_same` (`14 nm` for EUV
-  `LELE` on `M0`–`V2`; `44 nm` for DUV ArFi `LELE` on `BV0`) and verify `k`-colourability:
+  `LELE` on `M0`–`V2`; `44 nm` for DUV ArFi `LELE` on `BV0`) and verify `k`-colourability.
+  `MP.DC.1` also flags two uncoloured regions closer than both mask-spacing limits,
+  including a pair of `BV0` cuts with less than 32 nm between them.
+
   - For 2-mask `LELE` (`colors: 2`), exact BFS bipartiteness checking traces any odd cycle
     back to its lowest common ancestor and flags only the odd-cycle polygons (so a 3-track
     alternating ladder passes, while a 3-cycle or 5-cycle fails).
@@ -111,6 +114,9 @@ writes KLayout-compatible `.lyrdb` marker reports, and runs 20–50× faster tha
 (e.g. `gcd` in 5 s vs 3 m 14 s; 74k-cell `aes` with 3.65M shapes in 3 m 50 s). The
 OpenROAD `xv2n` platform invokes `gdscheck` directly for `make drc`; the generated
 KLayout `.lydrc` decks remain available as a reference for small unit-test fixtures.
+
+To use the decks from a local `gdscheck` checkout, pass `--pdk-path /path/to/gdscheck/pdks`
+to `gdscheck run`. By default the binary uses its embedded decks.
 
 | Mode | `gdscheck` (`--process xv2n`) | KLayout reference (`drc/xv2n_*.lydrc`) |
 |---|---|---|

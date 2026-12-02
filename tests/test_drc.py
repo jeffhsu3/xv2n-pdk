@@ -121,6 +121,23 @@ def slots(tech, rulesets, gds_of, tmp_path_factory):
     plan.always["v1_half_off"] = {"V1.8"}
     plan.at_least.add("v1_half_off")
 
+    # Each complete via edge must coincide with the corresponding wire edge.
+    for cut, vertical, horizontal, vrule, hrule in (
+        ("V0", "M1", "M0", "V0.7", "V0.8"),
+        ("V1", "M1", "M2", "V1.3", "V1.4"),
+        ("V2", "M3", "M2", "V2.3", "V2.4"),
+    ):
+        for offset in (0, 20):
+            name = f"{cut}_alignment_{offset}"
+            sl = s.slot(name)
+            sl.rect(vertical, -offset, -60, 14, 60)
+            sl.rect(horizontal, -60, -offset, 60, 12)
+            sl.rect(cut, 0, 0, 14, 12)
+            if offset:
+                plan.always[name] = {vrule, hrule}
+                if horizontal == "M0":
+                    plan.always[name].add("M0.1")  # the widened M0 also fails exact width
+
     path = s.write(tmp_path_factory.mktemp("slots") / "slots.gds")
     return s, plan, path
 
@@ -155,6 +172,18 @@ def test_markers_match_the_model(slots, slot_runs, rulesets, profile, corner):
         assert want[name] <= fired[name], name
         fired = {**fired, name: want[name]}
     assert fired == want
+
+
+@pytest.mark.parametrize("dbu_nm,below,passing", [(2, 14, 16), (0.5, 14, 14.5), (0.25, 14.25, 14.5), (0.2, 14.4, 14.6)])
+def test_nominal_enclosure_keeps_its_physical_threshold(gds_of, tmp_path, dbu_nm, below, passing):
+    s = Slots(gds_of, dbu_nm=dbu_nm)
+    for name, ext in [("below", below), ("passing", passing)]:
+        cross_via(s.slot(name), "V11", "M11", "M12", ext=ext)
+    path = s.write(tmp_path / "grid.gds")
+    result = run_drc("P1", path, tmp_path / "grid.lyrdb", xv_corner="nom")
+    assert result.returncode == 0, result.output
+    hits = {(s.locate(m.x_um), m.rule) for m in result.markers}
+    assert hits == {("below", "V11.M12.EN.1")}
 
 
 def test_cross_vendor_edge_grows_with_the_profile_and_corner(slot_runs, rulesets):
@@ -272,6 +301,11 @@ def mpt_slots(gds_of, tmp_path_factory):
     sl.rect("BV0", 0, 0, 32, 32, datatype=1)
     sl.rect("BV0", 60, 0, 92, 32, datatype=2)  # 28 nm < 32 nm
 
+    for name, gap in [("tight", 31.5), ("boundary", 32)]:
+        sl = s.slot(f"bv0_uncoloured_{name}")
+        sl.rect("BV0", 0, 0, 40, 32)
+        sl.rect("BV0", 40 + gap, 0, 80 + gap, 32)
+
     sl = s.slot("bv0_overlap")
     sl.rect("BV0", 0, 0, 32, 32, datatype=1)
     sl.rect("BV0", 16, 0, 48, 32, datatype=2)
@@ -310,6 +344,8 @@ def test_mpt_coloring_and_odd_cycles_in_klayout(mpt_slots, tmp_path):
     assert fired["bv0_alt_ok"] == set()
     assert fired["bv0_same_color"] == {"BV0.MP.SC.1"}
     assert fired["bv0_diff_color"] == {"BV0.MP.DC.1"}
+    assert fired["bv0_uncoloured_tight"] == {"BV0.MP.DC.1"}
+    assert fired["bv0_uncoloured_boundary"] == set()
     assert "BV0.MP.OV.1" in fired["bv0_overlap"]
     assert fired["bv0_odd_5cycle"] == {"BV0.MP.ODD.1"}
 
@@ -457,6 +493,19 @@ def test_missing_target_leaves_a_hole(tmp_path, gds_of):
 
 def test_target_must_hold_both_layers_of_its_pair(tmp_path, gds_of):
     assert _chip_rules(tmp_path, gds_of, "P1", GRID, ("M12", "BM3", "BV2")) == {"XV.TGT.1.M12_V11"}
+
+
+@pytest.mark.parametrize("left,missing", [(100, True), (90, True), (80, False)])
+def test_target_requires_a_whole_shape_from_each_layer(tmp_path, gds_of, left, missing):
+    s = Slots(gds_of)
+    s.rect("XVTGT", 0, 0, 100, 100)
+    s.rect("M12", 10, 10, 20, 20)
+    s.rect("V11", left, 20, left + 20, 40)
+    s.rect("BM3", left, 40, left + 20, 60)
+    s.rect("BV2", 60, 60, 80, 80)
+    result = run_drc("P1", s.write(tmp_path / "target.gds"), tmp_path / "target.lyrdb", drc_level="chip")
+    assert result.returncode == 0, result.output
+    assert result.rules() & TGT == (TGT if missing else set())
 
 
 def test_target_rule_is_chip_level_only(tmp_path, gds_of):

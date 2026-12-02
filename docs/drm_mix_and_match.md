@@ -178,8 +178,8 @@ kit. What matters there is how much contact survives a misalignment.
 Why `IN`: KLayout's `enclosing` check reports nothing for a cut that crosses the metal
 edge, so each enclosure rule has a must-be-inside companion.
 
-**Targets.** An overlay target is an `XVTGT` (300/0) marker shape containing geometry of
-both layers of a cross-vendor pair. `XV.TGT.1` runs at `drc_level=chip` and flags every
+**Targets.** An overlay target is an `XVTGT` (300/0) marker shape containing at least one
+whole shape from each layer of a cross-vendor pair. `XV.TGT.1` runs at `drc_level=chip` and flags every
 part of the die farther than 3250 µm (across the scanner slit) or 5500 µm (along the scan)
 from one: twelve per full field, the assumed minimum for a per-field high-order
 correction. The window is tighter across the slit on the assumption that the
@@ -204,7 +204,9 @@ DUV ArFi `LELE`; and any `LELE`/`LELELE`/`SADP`/`SAQP` override) carry colouring
 - **Uncoloured decomposition and signoff (`<L>.MP.ODD.1`, `MIX.1`, `COL.1/2`):** uncoloured
   shapes on datatype `0` are checked for `k`-colourability of the `< s_same` conflict graph
   (exact BFS odd-cycle extraction for 2-mask `LELE`; backtracking 3-colourability for
-  `LELELE`), flagged if mixed within `s_same` of pre-coloured shapes (`MIX.1`), and rejected
+  `LELELE`). Two distinct uncoloured regions must also meet the smaller of the same- and
+  different-colour spacing limits (`DC.1`). Uncoloured shapes are flagged if mixed
+  within `s_same` of pre-coloured shapes (`MIX.1`), and rejected
   outright under tapeout pre-colouring signoff (`-rd drc_mpt_colored=1`, `COL.1`). Invalid
   mask datatypes beyond `k` are always flagged (`COL.2`).
 
@@ -272,6 +274,10 @@ klayout -b -r drc/xv2n_P1.lydrc -rd in_gds=chip.gds -rd report_file=chip.lyrdb \
 An unknown knob value is an error, not a clean run. KLayout exits 0 when there are
 violations; read the report.
 
+KLayout measures on a common grid for the input GDS coordinates and the PDK database
+unit. The 14.5 nm nominal `V11.M12.EN.1` threshold therefore also applies to files
+written with a 2 nm database unit.
+
 ## 8. Changes to GT2N's baseline rules
 
 Sections FEOL to M6 come from GT2N's ICV runset and its KLayout port
@@ -284,6 +290,8 @@ own cells showed several problems, fixed here:
 4. `SDCON.2` is a different-net rule in the ICV deck and now runs on nets.
 5. `ACT.2`, `NSEL.2`, `PSEL.2`, `BPR.3` only hold after abutment and run at block level.
 6. A tiling option that deep mode cancelled is gone.
+7. Each required edge of a self-aligned V0–V5 cut must coincide with the corresponding
+   metal boundary over its full length. A cut aligned on only one side fails.
 
 With these, GT2N's ten libraries (720 cells) show two recorded hits under P0, both left
 as found: `V0.M1.1` in `mux2_x1` and `VG.ACT.1` in the `w13` `decapcc`.
