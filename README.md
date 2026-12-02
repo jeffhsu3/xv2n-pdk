@@ -20,12 +20,12 @@ uv run python -m xv2n explain V11.M12.EN.1  # where one number comes from
 uv run python -m xv2n build                 # regenerate decks, layer views, reports
 uv run pytest                               # needs klayout on PATH for the DRC tests
 
-# Run DRC with KLayout:
+# Full signoff DRC with gdscheck (recommended, 20-50x faster than KLayout; `xv2n` branch):
+gdscheck run --process xv2n --suite chip --topcell TOP --input chip.gds --report chip.lyrdb
+
+# Reference KLayout deck (used by pytest on small synthetic fixtures):
 klayout -b -r drc/xv2n_P1.lydrc -rd in_gds=chip.gds -rd report_file=chip.lyrdb \
         -rd xv_corner=nom -rd drc_level=chip
-
-# Or run DRC with gdscheck (standalone Rust checker, `xv2n` branch):
-gdscheck run --process xv2n --suite chip --topcell TOP --input chip.gds --report chip.lyrdb
 ```
 
 Try a bad assignment:
@@ -102,22 +102,25 @@ Section E multi-patterning colouring rules (`M0`, `V0`, `V1`, `M2`, `V2` on ASML
     `--suite mpt_colored` in `gdscheck`).
   - `<L>.MP.DIR.1` — 1D rectangle requirement on `SADP`/`SAQP` spacer layers.
 
-## DRC checkers: KLayout and `gdscheck`
+## Signoff DRC with `gdscheck`
 
-XV2N decks can be run with either **KLayout** (generated `.lydrc` decks in this repo) or
-**[`gdscheck`](https://github.com/jeffhsu3/gdscheck)** (on the `xv2n` branch, a standalone
-Rust DRC engine that embeds `xv2n` natively, requires no KLayout runtime, and writes
-KLayout-compatible `.lyrdb` marker reports):
+For full-block and full-chip signoff DRC, use
+**[`gdscheck`](https://github.com/jeffhsu3/gdscheck)** (on the `xv2n` branch) — a
+standalone Rust DRC engine that embeds `xv2n` natively, requires no KLayout runtime,
+writes KLayout-compatible `.lyrdb` marker reports, and runs 20–50× faster than KLayout
+(e.g. `gcd` in 5 s vs 3 m 14 s; 74k-cell `aes` with 3.65M shapes in 3 m 50 s). The
+OpenROAD `xv2n` platform invokes `gdscheck` directly for `make drc`; the generated
+KLayout `.lydrc` decks remain available as a reference for small unit-test fixtures.
 
-| Mode | KLayout | `gdscheck` (`--process xv2n`) |
+| Mode | `gdscheck` (`--process xv2n`) | KLayout reference (`drc/xv2n_*.lydrc`) |
 |---|---|---|
-| Default P1 nominal (block) | `drc/xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=block` | `--suite main` (or `--suite p1_nom`) |
-| Profile P0 all-ASML reference | `drc/xv2n_P0.lydrc -rd drc_level=block` | `--suite p0` |
-| P1 / P2 overlay corners (block) | `drc/xv2n_{P1,P2}.lydrc -rd xv_corner={opt,nom,pes} -rd drc_level=block` | `--suite p1_{opt,nom,pes}` / `--suite p2_{opt,nom,pes}` |
-| Standard-cell level | `-rd drc_level=cell` | `--suite cell`, `cell_p0`, `cell_p2_{opt,nom,pes}` |
-| Chip level (`XV.TGT.1`, `MEM.FUSE.1`) | `drc/xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=chip` | `--suite chip` |
-| Multi-patterning only / strict signoff | `-rd drc_mpt=1` / `-rd drc_mpt_colored=1` | `--suite mpt` / `--suite mpt_colored` |
-| Memory redundancy & MBIST only | `-rd drc_mem=1 -rd drc_level=block` | `--suite memory` |
+| Default P1 nominal (block) | `--suite main` (or `--suite p1_nom`) | `xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=block` |
+| Profile P0 all-ASML reference | `--suite p0` | `xv2n_P0.lydrc -rd drc_level=block` |
+| P1 / P2 overlay corners (block) | `--suite p1_{opt,nom,pes}` / `--suite p2_{opt,nom,pes}` | `xv2n_{P1,P2}.lydrc -rd xv_corner={opt,nom,pes} -rd drc_level=block` |
+| Standard-cell level | `--suite cell`, `cell_p0`, `cell_p2_{opt,nom,pes}` | `-rd drc_level=cell` |
+| Chip level (`XV.TGT.1`, `MEM.FUSE.1`) | `--suite chip` | `xv2n_P1.lydrc -rd xv_corner=nom -rd drc_level=chip` |
+| Multi-patterning only / strict signoff | `--suite mpt` / `--suite mpt_colored` | `-rd drc_mpt=1` / `-rd drc_mpt_colored=1` |
+| Memory redundancy & MBIST only | `--suite memory` | `-rd drc_mem=1 -rd drc_level=block` |
 
 Example `gdscheck` commands:
 
