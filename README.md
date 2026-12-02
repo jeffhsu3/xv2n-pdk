@@ -1,5 +1,7 @@
 # XV2N: a mix-and-match-aware PDK sketch
 
+![XV2N logo. In profile P1, Canon patterns the orange M12 and BM3 metal layers. They align to ASML’s blue V11 and BV2 via layers.](docs/assets/xv2n-logo.png)
+
 XV2N ("cross-vendor 2 nm") is a **fictional** process design kit. It takes the layer stack
 of GT2N (2 nm nanosheet, backside power) and works out what a PDK has to carry when some
 layers are exposed on Canon's FPA-6400ES6a KrF scanner and the rest on ASML tools.
