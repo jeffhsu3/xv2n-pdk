@@ -158,15 +158,7 @@ check (V11–RDL, BV2–BRDL) · `XV.TGT.1.<child>_<parent>` target coverage · 
 DUV/EUV multi-patterning colouring rules (Section E) · `MEM.*` redundant row/column repair,
 MBIST wrapper, and eFuse rules (Section F).
 
-```
-        along the wire (EN)                 across the wire (OV)
-   ┌──────────────────────────           metal shifted by +M
-   │ M12      ┌────┐                     ┌ ─ ─ ─ ─ ─ ─ ─ ─ ┐
-   │◄── EN ──►│V11 │                     ┌─────────────────┐ ▲
-   │          │    │                     │    ┌────┐       │ │  landed length left
-   │          └────┘                     │    │V11 │       │ │  must be >= 300 nm
-   └──────────────────────────           └────┴────┴───────┘ ▼
-```
+![Top view of V11 under M12 in profile P1, nominal corner. Left, along the wire: M12 must run past the end of the 56 nm wide V11 by EN of at least 14.5 nm. Right, across the wire: V11 spans the full 360 nm wire, so the wire is shifted by plus or minus M (11.5 nm) and at least 300 nm of V11 must still land on it.](assets/xv2n-via-rules.svg)
 
 Why `OV` instead of an enclosure: GT2N's V11 is a 56 × 360 nm bar spanning the full width
 of the 360 nm M12 wire. Any positive enclosure on that axis would outlaw every via in the
