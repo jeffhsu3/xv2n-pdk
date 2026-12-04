@@ -287,11 +287,20 @@ own cells showed several problems, fixed here:
 4. `SDCON.2` is a different-net rule in the ICV deck and now runs on nets.
 5. `ACT.2`, `NSEL.2`, `PSEL.2`, `BPR.3` only hold after abutment and run at block level.
 6. A tiling option that deep mode cancelled is gone.
-7. Each required edge of a self-aligned V0–V5 cut must coincide with the corresponding
-   metal boundary over its full length. A cut aligned on only one side fails.
+7. Exact-size rules (`GATE.1`, `M0.1`, `V0.1`, `VSD.1`, ...) passed a shape whose other
+   side was no longer than the target: a 20 × 12 nm `V0` passed `V0.1`. They now read
+   the shape's extent across the axis.
+8. "Must not bend" rules read the drawn rectangles, so an L drawn as two of them passed;
+   they now read the merged layer.
+9. `GCUT.7` caught a GCUT edge on a gate's wall but not one inside the gate.
+10. `ACT.6` passed an active whose end a `DUMMY` covered only in part.
+11. `VG.ACT.1` is gone, as upstream removed it (GT2N 5bc689f): a gate contact may sit
+    near or over an active.
+12. Each required edge of a self-aligned V0–V5 cut must coincide with the corresponding
+    metal boundary over its full length. A cut aligned on only one side fails.
 
-With these, GT2N's ten libraries (720 cells) show two recorded hits under P0, both left
-as found: `V0.M1.1` in `mux2_x1` and `VG.ACT.1` in the `w13` `decapcc`.
+With these, GT2N's ten libraries (720 cells) show one recorded hit under P0, left as
+found: `V0.M1.1` in `mux2_x1`.
 
 ## 9. What this does not do
 

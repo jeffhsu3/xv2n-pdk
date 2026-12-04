@@ -88,6 +88,14 @@ deep
 threads(($drc_threads || "1").to_i)
 log("{name} DRC profile={profile} corner=#{{xv_corner}} level=#{{drc_level}} mode=#{{drc_mode}} nets=#{{use_nets}} mpt=#{{use_mpt}} mpt_col=#{{mpt_colored}} mem=#{{use_mem}} tech={digest}")
 
+# A layer's shapes one by one for an exact size: two pieces meeting only at a corner are
+# two shapes, not one the size of both.  Bends still read the layer merged as drawn.
+def xv_pieces(layer)
+  pieces = layer.dup
+  pieces.data.min_coherence = true
+  pieces
+end
+
 # --------------------------------------------------------------------------- layers
 {layers}
 """
@@ -144,8 +152,10 @@ def _layer_rule(r: LayerRule) -> str:
         "c2c": f"{d}.space({v}.nm, euclidian, projecting < 1.dbu)",
         "area": f"{d}.with_area(nil, {r.value:g}.um2)",
         "rect": f"{d}.non_rectangles",
-        "exact_x": f"{d}.drc(width(projection) != {v}.nm).with_angle(90)",
-        "exact_y": f"{d}.drc(width(projection) != {v}.nm).with_angle(0)",
+        # The shape's extent across the axis: `drc(width(projection) != v)` lets a cut
+        # through whose other side is no longer than v.
+        "exact_x": f"xv_pieces({d}).without_bbox_width({v}.nm)",
+        "exact_y": f"xv_pieces({d}).without_bbox_height({v}.nm)",
         "min_x": f"{d}.width({v}.nm, projection).with_angle(90)",
         "min_y": f"{d}.width({v}.nm, projection).with_angle(0)",
     }[r.check]
@@ -445,7 +455,7 @@ def _section_e(tech: Tech, rs: RuleSet) -> list[str]:
             elif r.check == "odd_cycle":
                 out.append(f'{ind}xv_mp_uncolorable({v}_raw_d, {fmt(r.value)}, {k}).output("{r.id}", "{r.text}")')
             elif r.check == "unidir":
-                out.append(f'{ind}{v}.not_inside({marker}).dup.raw.non_rectangles.output("{r.id}", "{r.text}")')
+                out.append(f'{ind}{v}.not_inside({marker}).non_rectangles.output("{r.id}", "{r.text}")')
         if is_local:
             out.append("  end")
     out.append("else")
