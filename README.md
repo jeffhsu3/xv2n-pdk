@@ -108,11 +108,13 @@ Section E multi-patterning colouring rules (`M0`, `V0`, `V1`, `M2`, `V2` on ASML
 ## Signoff DRC with `gdscheck`
 
 For full-block and full-chip signoff DRC, use
-**[`gdscheck`](https://github.com/jeffhsu3/gdscheck)** (on the `xv2n` branch) — a
+**[`gdscheck`](https://github.com/jeffhsu3/gdscheck)** (on the
+[`xv2n` branch](https://github.com/jeffhsu3/gdscheck/tree/xv2n)) — a
 standalone Rust DRC engine that embeds `xv2n` natively, requires no KLayout runtime,
 writes KLayout-compatible `.lyrdb` marker reports, and runs 20–50× faster than KLayout
 (e.g. `gcd` in 5 s vs 3 m 14 s; 74k-cell `aes` with 3.65M shapes in 3 m 50 s). The
-OpenROAD `xv2n` platform invokes `gdscheck` directly for `make drc`; the generated
+[OpenROAD-flow-scripts `xv2n` platform](https://github.com/jeffhsu3/OpenROAD-flow-scripts/tree/xv2n/flow/platforms/xv2n)
+invokes `gdscheck` directly for `make drc`; the generated
 KLayout `.lydrc` decks remain available as a reference for small unit-test fixtures.
 
 To use the decks from a local `gdscheck` checkout, pass `--pdk-path /path/to/gdscheck/pdks`
@@ -140,7 +142,9 @@ gdscheck run --process xv2n --suite chip        --topcell TOP --input chip.gds  
 
 ## Example OpenROAD-routed layout
 
-`OpenROAD-flow-scripts` (`xv2n` branch) runs full RTL-to-GDSII on XV2N with Canon KrF
+[`OpenROAD-flow-scripts`](https://github.com/jeffhsu3/OpenROAD-flow-scripts)
+([`xv2n` branch](https://github.com/jeffhsu3/OpenROAD-flow-scripts/tree/xv2n))
+runs full RTL-to-GDSII on XV2N with Canon KrF
 `BM3` backside power stripes connected through cross-vendor ASML ArFi `BV2` vias. Below is
 a routed 128-bit AES core (`aes_cipher_top`, Profile P1 nominal, 74,267 standard cells,
 41.7 × 41.7 µm die, 3.65M flattened shapes, 0 DRT errors, and 0 violations across all 483
@@ -184,3 +188,8 @@ Layer stack, layer numbers, baseline rules and reference values come from the GT
 (Georgia Institute of Technology, BSD 3-Clause). The edge-placement budget follows the
 ASAP7 PDK paper. Canon and ASML figures are from their public announcements and product
 pages; everything else is assumed and labelled so.
+
+## License
+
+BSD 3-Clause; see [`LICENSE`](LICENSE). Rules adapted from GT2N keep GT2N's BSD 3-Clause
+notice in `tech/gt2n_baseline.drc.in` and in each generated deck.

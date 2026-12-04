@@ -1,8 +1,10 @@
 [project]
-name = "fake-pdk"
+name = "xv2n-pdk"
 version = "0.1.0"
 description = "XV2N: a fictional mix-and-match-aware 2 nm PDK for a Canon KrF + ASML scanner fleet"
 readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = []
 
