@@ -2,39 +2,24 @@
 
 ![XV2N logo. In profile P1, Canon patterns the orange M12 and BM3 metal layers. They align to ASML’s blue V11 and BV2 via layers.](docs/assets/xv2n-logo.png)
 
-XV2N ("cross-vendor 2 nm") is a **fictional** process design kit. It takes the layer stack
-of GT2N (2 nm nanosheet, backside power) and works out what a PDK has to carry when some
-layers are exposed on Canon's FPA-6400ES6a KrF scanner and the rest on ASML tools.
+XV2N ("cross-vendor 2 nm") is a fictional process design kit. It starts with the GT2N (2 nm nanosheet with backside power) as its base and tries to emulate what a PDK would look like when some of the layers are exposed on Canon’s FPA-6400ES6a KrF scanner while the rest of the tools remain ASML.  
 
-Everything here is heavy speculation. Canon's announced figures and ASML's published ones are
-marked; the Canon-to-ASML matched overlay, for which no public figure exists, is
-an assumption with three corners. See `docs/generated/assumptions.md`.
+Everything here is heavy speculation. The Canon-to-ASML matched overlay, for which no public or private data likely exists, is a wild guess with multiple corners. See `docs/generated/assumptions.md`.  A gdscheck branch and a OpenROAD-flow-scripts branch allows quick testing of builds.  
+
 
 ## Quick start
 
 ```
 uv sync
 uv run python -m xv2n lint --all            # is each tool assignment buildable?
-uv run python -m xv2n rules --profile P1    # overlay-driven rule table per corner
-uv run python -m xv2n explain V11.M12.EN.1  # where one number comes from
-uv run python -m xv2n build                 # regenerate decks, layer views, reports
-uv run pytest                               # needs klayout on PATH for the DRC tests
+uv run pytest                               
 
 # Full signoff DRC with gdscheck (recommended, 20-50x faster than KLayout; `xv2n` branch):
 gdscheck run --process xv2n --suite chip --topcell TOP --input chip.gds --report chip.lyrdb
 
-# Reference KLayout deck (used by pytest on small synthetic fixtures):
+# Reference KLayout deck:
 klayout -b -r drc/xv2n_P1.lydrc -rd in_gds=chip.gds -rd report_file=chip.lyrdb \
         -rd xv_corner=nom -rd drc_level=chip
-```
-
-Try a bad assignment:
-
-```
-uv run python -m xv2n lint --profile P1 --bind BM1=krf_canon        # 56 nm half pitch on a 90 nm tool
-uv run python -m xv2n lint --profile P1 --bind V12=krf_asml         # an ASML layer aligned to a Canon layer
-uv run python -m xv2n lint --profile P1 --pattern V0=SADP           # spacer patterning on a cut layer
-uv run python -m xv2n lint --profile P1 --bind M4=arfi --pattern M4=SADP  # DUV ArFi SADP trade-off
 ```
 
 ## The idea in one table
@@ -53,7 +38,7 @@ bracket what Canon's announced "overlay ≤ 4 nm" might mean and how well Canon 
 | `MEM.RED.ROW.3` spare-row band (P1 / P2) | 336 (2) | 336 / 504 | 336 / 672 | 504 / 840 |
 | `MEM.BIST.2` MBIST/BISR wrapper collar (P1 / P2) | 500 | 500 / 620 | 500 / 740 | 620 / 860 |
 
-Read: putting Canon on the fat metals costs two slightly larger rules per side, and is
+Putting Canon on the fat metals costs two slightly larger rules per side, and is
 rule-neutral if Canon-to-ASML matching reaches the 7.5 nm ASML publishes for its own KrF
 tool; memory arrays only need an extra spare row/column and wider MBIST collar at the
 pessimistic corner. Putting Canon on implants breaks GT2N's wide-sheet cells in every
