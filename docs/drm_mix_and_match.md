@@ -5,14 +5,11 @@ XV2N ("cross-vendor 2 nm") is a **fictional** process. It takes the layer stack 
 asks one question: what has to change in the PDK if some layers are exposed on Canon's
 FPA-6400ES6a KrF scanner while the rest stay on ASML tools?
 
-This note explains the mechanisms. The numbers live in `tech/xv2n.toml`; the tables that
-follow from them are generated into `docs/generated/`.
-
 ## 1. The problem
 
-Canon announced the FPA-6400ES6a on 2026-11-10: 248 nm, NA 0.50–0.86, resolution ≤ 90 nm,
+Canon announced the FPA-6400ES6a: 248 nm, NA 0.50–0.86, resolution ≤ 90 nm,
 26 × 33 mm field at 4:1, overlay ≤ 4 nm, 400 wafers/hour, tolerance for 700 µm of wafer
-warpage, an image-based alignment system with an optional selectable-wavelength source, and
+warps, an image-based alignment with an optional selectable-wavelength source, and
 unspecified "mix & match overlay improvement options".
 
 The release does not say what kind of overlay the 4 nm is. It could be:
@@ -24,8 +21,8 @@ The release does not say what kind of overlay the 4 nm is. It could be:
 A fab needs the last one. A KrF layer never overlays another KrF layer from the same tool
 only; it has to land on immersion and EUV layers below it. ASML's KrF scanner shares a
 stage platform with ASML's immersion tools, so that matching is a known quantity (≤ 7.5 nm
-published for the NXT:870). Canon-to-ASML matching has no public figure, and it stacks
-three errors that same-family matching mostly cancels: the single-machine overlay, the
+published for the NXT:870). Canon-to-ASML matching has no public information, and it stacks
+three errors that same-vendor matching avoids: the single-machine overlay, the
 lens-distortion mismatch between the two projection systems, and the wafer-grid mismatch
 between the two stages.
 
@@ -35,7 +32,7 @@ inter-layer rules from a single assumed machine-to-machine overlay. Once two ven
 involved, the overlay between two layers depends on **which tool prints each of them and
 what each one aligns to**.
 
-## 2. What XV2N does about it
+## 2. What XV2N tries to model
 
 | Matching issue | Mechanism in the PDK | Where |
 |---|---|---|
